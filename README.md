@@ -27,6 +27,14 @@ if let Some(v) = &m.versions {
 A compressed module goes through `compress::plain_module` with a `Decompressor` you supply. Exported symbols of a `.ko` are not
 read yet: they are relocations in an `ET_REL` file (`ROADMAP.md`, rows `exports.*`).
 
+## Command
+
+    cargo install kmodkit
+    kmodkit info foo.ko
+    kmodkit explain foo.ko Module.symvers   # exit 1 on a version mismatch
+
+Read-only; uncompressed modules only (this crate ships no decompressor).
+
 ## Read
 
 `PLAN.md` scope and boundaries, `ROADMAP.md` the obligation matrix, `docs/sources.md` the kernel tags and version boundaries,
