@@ -1,0 +1,127 @@
+# kmodkit roadmap: the obligation matrix and the open decisions
+
+Written 2026-12-05 (M0), first slice built the same day. `kmodkit` is a Rust library crate: a read-only, sans-I/O reader for
+Linux loadable kernel modules (`.ko`). `PLAN.md` holds the scope, `docs/sources.md` the source spine (kernel tags and kmod
+tags, with the version boundaries), `docs/facts-modules.md` the layout facts the rows cite. Rows are
+`Status | Obligation | Anchor | Test`, the grammar `projecthub sync` reads for Rust projects; the row id leads the Obligation
+cell and the milestone closes it. A row is `[ok]` only when its tests exist, pass, and were shown to fail once when the
+behaviour was broken (the mutation record at the end). Tests of unbuilt rows are `#[ignore]` stubs in `tests/blocked.rs` whose
+reason names the row id; they are filled in when the row is built and never deleted.
+
+Each Obligation carries one tag:
+
+- `[parse]` reads a documented header or table. The source states the layout; the test is a synthetic module built from it
+  by an emitter that shares no code with the reader (`tests/common/mod.rs`).
+- `[heuristic]` is a search, not a parse. It follows the three-way validation of `../vmlinuxkit/ROADMAP.md` ("How a heuristic
+  is validated"): an independent emitter, real ground truth, negative controls. It stays `[open]` until a real input ran.
+- `[real input]` cannot be closed without a file the owner supplies (below).
+- `[blocked]` waits for a source that is not in the corpus.
+
+## Milestones
+
+| Milestone | Ends with | Rows |
+|---|---|---|
+| M0 (done 2026-12-05) | Sources found and recorded, version boundaries pinned, facts written, roadmap and plan written | none |
+| M1 (done 2026-12-05) | The module file read: ELF sections, `.modinfo`, `__versions`, extended versions, signature trailer | `elf.*`, `modinfo.*`, `versions.*`, `sig.*`, `module.*` |
+| M2 (done 2026-12-05) | Compressed modules identified; `Module.symvers` and the import/export CRC comparison; the `depmod` text files | `compress.*`, `symvers.*`, `crc.*`, `vermagic.*`, `index.*` |
+| M3 | Exported symbols of a `.ko`, which needs relocation semantics (psABI) | `exports.*`, `this-module.*` |
+| M4 | Real modules: every `real.*` row | `real.*` |
+| M5 | Later: `modules.builtin.modinfo`, the `.bin` indexes, a command-line tool | `modinfo.builtin`, `index.bin`, `cli.*` |
+
+## Owner decisions
+
+| # | Decision | State |
+|---|---|---|
+| D1 | ELF reading: depend on `elfreader` by path, or a small reader in this crate | **Decided in this crate (minimal, `src/elf.rs`)**, as `vmlinuxkit` did. `elfreader` is `publish = false` (a path dependency stops this crate being publishable) and what this crate reads is a section table and section bytes. Revisit when `elfreader` is published and M3 needs symbols and relocations, which it already has (`rel.*`, `sym.*`) |
+| D2 | Decompressors | Caller-supplied trait only (`compress.seam`), the same decision as `vmlinuxkit` D2 |
+| D3 | Name | `kmodkit`, free on crates.io on 2026-12-05 (`projecthub shells names kmodkit --crates`), not within one keystroke of a live name that the check lists; `publish = false` stays |
+| D4 | Who owns the ksymtab/kcrctab facts | `vmlinuxkit` (`docs/facts-kallsyms.md` §2). This crate states only what differs in a relocatable object and records the v6.4 and v7.1 boundaries it found (`docs/sources.md`); the coordinator should relay them |
+| D5 | Whether the psABI documents for x86-64 and AArch64 relocations may be fetched into the corpus | **Open**, unblocks M3 |
+
+## How the CRC explanation is validated
+
+`crc.explain` follows `check_version`, whose outcomes are in `docs/facts-modules.md` §4. The synthetic leg proves the code matches
+that description. The real leg (`real.versions`) needs a distribution `.ko` and the `Module.symvers` of the kernel it was built
+for, then a second, mismatching `Module.symvers` (another point release of the same distribution) where the loader's own message
+is the ground truth. Negative controls: a name that is not exported, a repeated import, a CRC word wider than 32 bits.
+
+## Real inputs needed from the owner
+
+None were downloaded; the tests build their modules in code. Each is a file the owner supplies or approves downloading.
+
+| Id | Input | Closes |
+|---|---|---|
+| R1 | One distribution `.ko` (uncompressed, an in-tree driver with imports and one `EXPORT_SYMBOL`) with the **exact** `Module.symvers` of its kernel (the distribution's `-devel` or `linux-headers` package), plus `modinfo(8)` output for it | `real.modinfo`, `real.versions`, `exports.real` |
+| R2 | A second `.ko` that exports symbols and one built for a different architecture (arm64), with its `Module.symvers`; a compiled `.ko` so `struct module` offsets can be checked | `this-module.name`, `exports.real` |
+| R3 | A signed `.ko` (a distribution that signs: Fedora, Ubuntu, Debian) | `real.sig` |
+| R4 | The same module as `.ko.xz`, `.ko.zst` and `.ko.gz` (Arch: zst; Fedora: xz; some: gz) and the decompressor supplied by the test | `real.compressed` |
+| R5 | A real `modules.dep`, `modules.alias`, `modules.symbols` from `/lib/modules/<release>/` | `real.index` |
+| R6 | A mismatch pair: the same module and two `Module.symvers` of different builds where the loader reports "disagrees about version of symbol"; the loader message (`dmesg`) | `real.versions` |
+| R7 | A kernel at v7.1 or later (no `__ksymtab_gpl`, `__kflagstab`) with a module built for it | `exports.kflags` |
+
+## Obligations
+
+| Status | Obligation | Anchor | Test |
+|---|---|---|---|
+| [ok] | `elf.header`: [parse] Class, byte order, `e_type`, `e_machine` from `e_ident` and the header at the derived offsets, all four class/endian combinations; a bad magic, class or data byte is refused with a typed error (M1) | docs/facts-modules.md §1; elfreader E2, E7 | `elf::elf_header` |
+| [ok] | `elf.sections`: [parse] Every section header, names through the section-name table, section bytes checked against the file, `SHT_NOBITS` without bytes, lookup by exact name; the `e_shnum` and `e_shstrndx` escapes (M1) | elfreader E6, E9, E10, E12, E17 | `elf::elf_sections` |
+| [ok] | `elf.hostile`: [parse] Truncation at every length and byte changes everywhere return a value, a section count past 65 536 (also through the escape) is refused before it sizes an allocation, a section range outside the file errors only when its bytes are asked for, `e_shstrndx` beyond the table and a header size too small are refused (M1) | AGENTS.md invariants | `elf::elf_hostile` |
+| [ok] | `modinfo.parse`: [parse] `.modinfo` split into `tag=value` the way `module_next_tag_pair` walks it: strings end at a NUL, runs of NULs between them are skipped, the key ends at the first `=`, keys repeat, a string without `=` is counted, an unterminated last string is accepted and flagged (M1) | docs/facts-modules.md §2; main.c `module_next_tag_pair`, `get_next_modinfo` @ v6.12 | `modinfo::modinfo_parse` |
+| [ok] | `modinfo.typed`: [parse] Accessors for `name`, `license`, `vermagic`, `depends` (comma split, empty parts dropped), `alias`, `srcversion`, `retpoline`, `import_ns` and `intree` (presence only, as the loader tests it); non-UTF-8 values stay available as bytes (M1) | docs/facts-modules.md §2 | `modinfo::modinfo_typed` |
+| [ok] | `modinfo.hostile`: [parse] More than 2^20 strings is refused, every prefix and arbitrary bytes parse without panic (M1) | AGENTS.md invariants | `modinfo::modinfo_hostile` |
+| [ok] | `versions.basic`: [parse] `__versions` entries: 64 bytes each, a `crc` word of 4 (ELF32) or 8 (ELF64) bytes in the file's byte order, then a NUL-terminated name in the remaining 60 or 56 bytes; a CRC word wider than 32 bits is kept as such, a name with no NUL is flagged, trailing bytes are counted (M1) | docs/facts-modules.md §4; module.h `struct modversion_info` v4.19 to v7.3 | `versions::versions_basic` |
+| [ok] | `versions.extended`: [parse] `__version_ext_crcs` (`u32[]`) and `__version_ext_names` (NUL-separated) paired as the loader's validity check pairs them: more CRCs than names is an error, extra names are ignored (v6.14 on) (M1) | docs/facts-modules.md §4; main.c `elf_validity_cache_index_versions` @ v7.3 | `versions::versions_extended` |
+| [ok] | `versions.hostile`: [parse] Entry counts above 2^20 are refused, short and garbage tables parse without panic (M1) | AGENTS.md invariants | `versions::versions_hostile` |
+| [ok] | `sig.trailer`: [parse] A trailer is found when the file ends with the 28-byte marker: `[signed bytes][signature data][12-byte info block][marker]`, `sig_len` big-endian regardless of the ELF's order; the signed length and signature range are returned; unsigned and short files give `None` (M1) | docs/facts-modules.md §6; module_signature.h v5.4 to v7.3, signing.c `module_sig_check` v6.12 | `sig::sig_trailer` |
+| [ok] | `sig.check`: [parse] The info block's violations as `mod_check_sig` lists them: `id_type` other than PKCS#7 (2), a non-zero `algo`, `hash`, `signer_len`, `key_id_len` or pad byte. Reported, not refused; this crate never verifies a signature (M1) | docs/facts-modules.md §6; module_signature.c v6.12 | `sig::sig_check` |
+| [ok] | `sig.hostile`: [parse] A marker with no room for the info block, `sig_len` that leaves no signed bytes (the kernel's `>=`), huge lengths, and every truncation are refused or `None`, never a panic (M1) | AGENTS.md invariants | `sig::sig_hostile` |
+| [ok] | `module.open`: [parse] One call opens a `.ko`: trailer split off, ELF read from the signed bytes, `ET_REL` required, one `.modinfo` and one of each version section enforced as the loader does, `.modinfo`, `__versions` and the extended pair read, non-fatal findings as `Warning`s (M1) | docs/facts-modules.md §1; main.c `elf_validity_cache_sections` v6.12 | `module::module_open` |
+| [ok] | `module.hostile`: [parse] Truncations and thousands of byte mutations of signed modules in all four class/endian forms never panic (M1) | AGENTS.md invariants | `module::module_hostile` |
+| [ok] | `compress.sniff`: [parse] gzip `1F 8B`, xz `FD 37 7A 58 5A 00`, zstd `28 B5 2F FD` by leading bytes, and the suffix names `.gz`, `.xz`, `.zst`; near misses, short input and a plain ELF give none (M2) | docs/facts-modules.md §8; kmod libkmod-file.c v34.4; Makefile.modinst v6.12; RFC1952 §2.3.1 | `compress::compress_sniff` |
+| [ok] | `compress.seam`: [parse] `Decompressor` trait the caller implements; `plain_module` returns an uncompressed file borrowed, hands a compressed one to the decompressor with the sniffed format, and rechecks the output against the cap. No decompressor ships (D2) (M2) | docs/facts-modules.md §8 | `compress::compress_seam` |
+| [ok] | `symvers.parse`: [parse] `Module.symvers` lines `0x%08x TAB symbol TAB module TAB EXPORT_SYMBOL[_GPL] TAB namespace`: CRC, module (`vmlinux` for the kernel), GPL flag, namespace; lookup by name; a line missing fields, with an empty symbol or module or a CRC that is not 32-bit hex is refused with its number; an unknown export kind is listed and skipped as `modpost` does (M2) | docs/facts-modules.md §7; modpost.c `write_dump`, `read_dump` v6.5, v6.12, v7.3 | `symvers::symvers_parse` |
+| [ok] | `crc.explain`: [parse] A module's imports compared with an export list, judged by the first table entry of each name as `check_version` does: match, mismatch (the message "disagrees about version of symbol" and both CRCs), not exported, repeated imports counted, ambiguous exports flagged, a CRC word wider than 32 bits a mismatch (M2) | docs/facts-modules.md §4, §10; version.c `check_version` v6.12 | `crc::crc_explain` |
+| [ok] | `vermagic.same`: [parse] `same_magic`: with CRCs present the first space-delimited word (the release) of both strings is skipped, otherwise the strings must be equal (M2) | docs/facts-modules.md §4; version.c `same_magic` v6.12 | `crc::vermagic_same` |
+| [ok] | `index.dep`: [parse] `modules.dep` text: `path:` then ` dep` per dependency; blank lines skipped; a line without `:` or with an empty path refused with its number (M2) | docs/facts-modules.md §9; depmod.c `output_deps` v34.4 | `index::index_dep` |
+| [ok] | `index.alias`: [parse] `modules.alias` text: `alias <pattern> <module>`, `#` comments skipped, anything else refused with its number (M2) | docs/facts-modules.md §9; depmod.c `output_aliases` v34.4 | `index::index_alias` |
+| [ok] | `index.symbols`: [parse] `modules.symbols` text: `alias symbol:<name> <module>`; a pattern without the prefix refused (M2) | docs/facts-modules.md §9; depmod.c `output_symbols` v34.4 | `index::index_symbols` |
+| [open] | `this-module.name`: [real input] The module name at `3 * word` bytes into `.gnu.linkonce.this_module` (state, then a two-word `list_head`, then `name[64 - word]`). The offsets are derived from the struct, not from a compiled object; a real `.ko` confirms them (R2) (M3) | docs/facts-modules.md §3; module.h `struct module` v6.12 | `blocked::this_module_name` |
+| [open] | `exports.names`: [blocked] Exported names and values of a `.ko` from `__ksymtab` and `__ksymtab_strings`: the entry fields are relocations in an `ET_REL` file, so this needs the relocation semantics of the x86-64 and AArch64 psABIs (decision D5) (M3) | docs/facts-modules.md §5; vmlinuxkit facts-kallsyms §2.2 | `blocked::exports_names` |
+| [open] | `exports.crc`: [blocked] The literal CRC words of `__kcrctab` (v6.4 on) paired with the names (M3) | docs/facts-modules.md §5 | `blocked::exports_crc` |
+| [open] | `exports.legacy-crc`: [blocked] Before v6.4 the CRC is `.long __crc_<sym>`, a relocation against an absolute symbol (M3) | docs/facts-modules.md §5; vmlinuxkit facts-kallsyms §2.4 | `blocked::exports_legacy_crc` |
+| [open] | `exports.kflags`: [blocked] v7.1 and later: the GPL-only bit from `__kflagstab` (`KSYM_FLAG_GPL_ONLY` = 1 << 0), no `_gpl` tables (M3) | docs/facts-modules.md §5; export-internal.h v7.3 | `blocked::exports_kflags` |
+| [open] | `exports.real`: [real input] The exports of a real `.ko` equal the `Module.symvers` lines of its build, name, CRC, GPL flag and namespace (R1, R2) (M4) | docs/facts-modules.md §5, §7 | `blocked::exports_real` |
+| [open] | `index.bin`: [blocked] `modules.dep.bin`, `modules.alias.bin`, `modules.symbols.bin`: magic `0xB007F457`, major version 2, then a trie documented only in kmod's source comments; kmod calls the format unstable (M5) | docs/sources.md "Not read"; libkmod-index.c v34.4 | `blocked::index_bin` |
+| [open] | `modinfo.builtin`: [parse] `modules.builtin.modinfo`: the same `tag=value` strings with a `name.` prefix (`__MODULE_INFO_PREFIX`), for built-in drivers (M5) | docs/facts-modules.md §2; moduleparam.h v6.12 | `blocked::modinfo_builtin` |
+| [open] | `real.modinfo`: [real input] A distribution `.ko` read field for field against `modinfo(8)` (R1) (M4) | inputs R1 | `blocked::real_modinfo` |
+| [open] | `real.versions`: [real input] A real module's `__versions` explained against its `Module.symvers`, and against a mismatching one where the loader's own message is the ground truth (R1, R6) (M4) | inputs R1, R6 | `blocked::real_versions` |
+| [open] | `real.sig`: [real input] A real signed module's trailer reads, and its signed length is what `sign-file` hashed (R3) (M4) | inputs R3 | `blocked::real_sig` |
+| [open] | `real.compressed`: [real input] Real `.ko.xz`, `.ko.zst` and `.ko.gz` are sniffed and decompress, through a caller's decompressor, to the same ELF (R4) (M4) | inputs R4 | `blocked::real_compressed` |
+| [open] | `real.index`: [real input] A real `modules.dep`, `modules.alias`, `modules.symbols` parse with no refused line (R5) (M4) | inputs R5 | `blocked::real_index` |
+
+## Mutation record
+
+Every `[ok]` row was checked on 2026-12-05 by changing one thing in the code it tests, running the test target, and reverting.
+Result: all 33 mutations were caught. One survived at first (`module.sigstrip`, reading the ELF from the whole file instead
+of the signed bytes) and led to the `Module::image` field and an assertion on it; it is caught now. `modinfo.pad` (no longer
+skipping NUL runs) made the reader loop forever, so that test target hung and was counted as caught by timeout; the loop is
+a real defect class a regression would reintroduce, but the failure mode of that mutation is a hang, not an assertion.
+
+| Row | Mutations (each caught) |
+|---|---|
+| `elf.header`, `elf.sections`, `elf.hostile` | `e_type` read from the `e_machine` offset; ELF64 `e_shoff` from the wrong offset; `SHT_NOBITS` read as bytes; section-count cap removed; `sh_name` read from the wrong offset |
+| `modinfo.*` | NUL runs not skipped (hang); key match by prefix; string cap removed; `intree` tested by value instead of presence |
+| `versions.*` | entry size 60; 32-bit `crc` word read as 8 bytes; extended CRC altered; unterminated flag dropped |
+| `sig.*` | `sig_len` read little-endian; `>=` turned into `>`; PKCS#7 type test disabled; pad bytes unchecked; marker check disabled |
+| `compress.*` | xz magic shortened; output cap check removed; zstd magic changed |
+| `symvers.*`, `crc.*`, `vermagic.same` | GPL kind inverted; unknown kind not skipped; CRC parsed in base 17; CRC compared as 32 bits; repeated imports not shadowed; `same_magic` inverted |
+| `index.*` | `:` separator changed; `symbol:` prefix changed; `#` comments not skipped |
+| `module.*` | `ET_REL` check disabled; duplicate `.modinfo` allowed; signature trailer not stripped before the ELF read |
+
+## What `vmlinuxkit` should be told
+
+Two facts it owns that this crate's source reading found are out of step with its `docs/facts-kallsyms.md` §2.4 to §2.5:
+(1) `SYMBOL_CRC` (the CRC as a literal in `___kcrctab`) is already in `modpost.c` and `export-internal.h` at **v6.4**, while
+`KSYMTAB_*` emission moved to modpost at v6.5; (2) from **v7.1** there is no `___ksymtab_gpl` / `___kcrctab_gpl` input section and a
+`___kflagstab+NAME` byte per symbol carries `KSYM_FLAG_GPL_ONLY` (`1 << 0`), so a v7.1 `vmlinux` has `__kflagstab` and no `_gpl`
+tables. Details and evidence: `docs/sources.md`, "Version boundaries found".

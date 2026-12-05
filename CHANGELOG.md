@@ -1,0 +1,11 @@
+# Changelog
+
+## Unreleased (0.1.0, not published)
+
+- M0 (2026-12-05): sources recorded in `docs/sources.md` with kernel tags v4.19, v5.4, v6.4, v6.5, v6.12 and v7.3 and kmod
+  v34.4, version boundaries pinned, layout facts in `docs/facts-modules.md`, `ROADMAP.md` with 35 rows.
+- M1 and M2 (2026-12-05): `Module::parse` (ET_REL ELF, signature trailer split, `.modinfo`, `__versions`, extended versions),
+  `ModInfo`, `Versions` and `parse_extended`, `sig::find`, `Compression::sniff` and the `Decompressor` seam, `Symvers`,
+  `crc::explain` and `crc::same_magic`, `index::{parse_dep, parse_alias, parse_symbols}`. Exports of a `.ko` are not built.
+- crates.io preparation: `repository`, keywords, categories, an `include` allow-list, `release.yml`, `docs/publishing.md`.
+- Nothing is published; `publish = false`.

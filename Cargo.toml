@@ -1,0 +1,26 @@
+[package]
+name = "kmodkit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Read-only, sans-I/O reader for Linux loadable kernel modules (.ko): modinfo, modversions CRCs, exported symbols, signature trailer, depmod indexes"
+license = "Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/b1tninja-labs/kmodkit"
+publish = false # publishing is the owner's decision; name free on crates.io 2026-12-05
+keywords = ["linux", "kernel", "module", "modinfo", "parser"]
+categories = ["parser-implementations"]
+# An allow-list, so nothing new ships by accident. Not shipped: agent instructions.
+include = [
+    "src/**", "tests/**", "README.md", "CHANGELOG.md", "LICENSE", "PLAN.md", "ROADMAP.md",
+    "docs/layout.md", "docs/msrv.md", "docs/sources.md", "docs/facts-modules.md", "docs/publishing.md",
+    "clippy.toml", "rustfmt.toml", "rust-toolchain.toml",
+]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
