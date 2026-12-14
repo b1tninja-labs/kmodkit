@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.1.0, not published)
+## Unreleased (0.1.0)
 
 - M0 (2026-12-05): sources recorded in `docs/sources.md` with kernel tags v4.19, v5.4, v6.4, v6.5, v6.12 and v7.3 and kmod
   v34.4, version boundaries pinned, layout facts in `docs/facts-modules.md`, `ROADMAP.md` with 35 rows.
@@ -12,5 +12,8 @@
   `__kflagstab`; `Error::Unsupported`; `kmodkit info` lists exports. Synthetic modules only (`exports.real` is open).
 - M5, in part (2026-12-13): `index_bin` (`modules.*.bin`: exact and wildcard lookup, `normalize_alias`), `builtin`
   (`BuiltinModinfo`, `parse_builtin`, `module_name`).
+- Review fixes (2026-12-13): `explain` compares the extended version table when present (`Module::imports`); version
+  sections need `SHF_ALLOC`; v4.19 and v5.4 `Module.symvers` orders; alias patterns with spaces; hostile name tables and
+  repeated imports no longer cost quadratic time.
 - `kmodkit` command (`info`, `explain`), hand-rolled arguments, read-only, 256 MiB file cap.
 - crates.io preparation: `repository`, keywords, categories, an `include` allow-list, `release.yml`, `docs/publishing.md`.

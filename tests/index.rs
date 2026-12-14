@@ -38,18 +38,18 @@ fn index_alias() {
     let a = parse_alias(t).unwrap();
     assert_eq!(a.len(), 2);
     assert_eq!((a[0].pattern, a[0].module), ("pci:v00001234d*", "foo"));
-    for bad in [
-        "alias onlyone\n",
-        "alias a b c\n",
-        "aliasx a b\n",
-        "alias  b\n",
-    ] {
+    for bad in ["alias onlyone\n", "aliasx a b\n", "alias  b\n"] {
         assert!(
             matches!(parse_alias(bad), Err(Error::BadLine(1, _))),
             "{bad:?}"
         );
     }
     assert_eq!(parse_alias("# c\n").unwrap().len(), 0);
+    let spaced = parse_alias("alias platform:Fixed MDIO bus fixed_phy\n").unwrap();
+    assert_eq!(
+        (spaced[0].pattern, spaced[0].module),
+        ("platform:Fixed MDIO bus", "fixed_phy")
+    );
 }
 
 #[test]
@@ -61,5 +61,9 @@ fn index_symbols() {
     assert_eq!(
         parse_symbols("alias pci:x foo\n").unwrap_err(),
         Error::BadLine(1, "pattern lacks `symbol:`")
+    );
+    assert_eq!(
+        parse_symbols("# c\n\nalias x y\n").unwrap_err(),
+        Error::BadLine(3, "pattern lacks `symbol:`")
     );
 }

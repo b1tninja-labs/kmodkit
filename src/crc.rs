@@ -1,5 +1,7 @@
 //! Explaining a loader's "disagrees about version of symbol" (`docs/facts-modules.md` §4 and §10).
 
+use std::collections::HashSet;
+
 use crate::symvers::{Export, Symvers};
 use crate::versions::VersionEntry;
 
@@ -56,8 +58,9 @@ impl<'a> Explanation<'a> {
 pub fn explain<'a>(imports: &[VersionEntry<'a>], kernel: &'a Symvers<'a>) -> Explanation<'a> {
     let mut findings: Vec<Finding<'a>> = Vec::new();
     let mut shadowed = 0;
+    let mut seen = HashSet::new();
     for imp in imports {
-        if findings.iter().any(|f| f.name == imp.name) {
+        if !seen.insert(imp.name) {
             shadowed += 1;
             continue;
         }

@@ -89,11 +89,14 @@ fn explain(ko: &str, symvers: &str) -> Result<bool, String> {
     let m = Module::parse(&data).map_err(|e| format!("{ko}: {e}"))?;
     let text = String::from_utf8(read(symvers)?).map_err(|_| format!("{symvers}: not UTF-8"))?;
     let kernel = Symvers::parse(&text).map_err(|e| format!("{symvers}: {e}"))?;
-    let Some(v) = &m.versions else {
-        println!("{ko}: no __versions section, nothing to compare");
+    let Some(imports) = m.imports() else {
+        println!("{ko}: no version table, nothing to compare");
         return Ok(true);
     };
-    let ex = crc::explain(&v.entries, &kernel);
+    if m.ext_versions.is_some() {
+        println!("comparing the extended version table (read by kernels from v6.14)");
+    }
+    let ex = crc::explain(&imports, &kernel);
     let mut bad = false;
     for f in &ex.findings {
         let name = String::from_utf8_lossy(f.name);

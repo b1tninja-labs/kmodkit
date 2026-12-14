@@ -1,6 +1,6 @@
 # Publishing kmodkit to crates.io
 
-Nothing here has been run. No crate is published, `publish = false` is still set, and the decision to publish is the owner's.
+Nothing here has been run. The decision to publish is the owner's; `publish = false` was removed for 0.1.0 on 2026-12-05.
 This page prepares the setup so that a release is a tag push. It follows `vhdkit`'s and `vmlinuxkit`'s `docs/publishing.md`.
 Trusted Publishing facts: <https://crates.io/docs/trusted-publishing> (RFC 3691 is the design); re-read it before relying on a
 detail.

@@ -17,7 +17,7 @@ Reads Linux loadable kernel modules that a caller holds as bytes and reports the
 - the `depmod` index files: the text forms first, the `.bin` forms later.
 
 `docs/facts-modules.md` is the facts, `docs/sources.md` the sources and the version boundaries (the module loader moved to
-`kernel/module/`, modpost took over the export tables at v6.4 and v6.5, extended modversions arrived at v6.14, the signature
+`kernel/module/`, modpost took over the export tables between v5.19 and v6.5, extended modversions arrived at v6.14, the signature
 header moved to UAPI and `__kflagstab` replaced the `_gpl` tables at v7.1).
 
 ## Boundaries

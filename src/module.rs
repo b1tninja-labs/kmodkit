@@ -5,7 +5,10 @@ use crate::error::{Error, Result};
 use crate::exports::{self, Exports};
 use crate::modinfo::ModInfo;
 use crate::sig::{self, Signature};
-use crate::versions::{self, ExtVersion, Versions};
+use crate::versions::{self, ExtVersion, VersionEntry, Versions};
+
+/// `SHF_ALLOC`.
+const SHF_ALLOC: u64 = 2;
 
 /// Things a loader would complain about that do not stop the read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,7 +35,7 @@ pub struct Module<'a> {
     pub signature: Option<Signature<'a>>,
     /// `.modinfo`, when present.
     pub modinfo: Option<ModInfo<'a>>,
-    /// `__versions`, when present.
+    /// `__versions`, when present with `SHF_ALLOC` set.
     pub versions: Option<Versions<'a>>,
     /// The extended version pairs, when both sections are present.
     pub ext_versions: Option<Vec<ExtVersion<'a>>>,
@@ -48,6 +51,24 @@ impl<'a> Module<'a> {
     /// As [`exports::read`].
     pub fn exports(&self) -> Result<Exports<'a>> {
         exports::read(&self.elf)
+    }
+
+    /// The import CRCs a current kernel compares: the extended pairs when present (read from v6.14 on), else
+    /// `__versions`. An older kernel reads [`Module::versions`] only. `None` when the module has neither.
+    #[must_use]
+    pub fn imports(&self) -> Option<Vec<VersionEntry<'a>>> {
+        match &self.ext_versions {
+            Some(x) => Some(
+                x.iter()
+                    .map(|e| VersionEntry {
+                        crc_word: u64::from(e.crc),
+                        name: e.name,
+                        unterminated: false,
+                    })
+                    .collect(),
+            ),
+            None => self.versions.as_ref().map(|v| v.entries.clone()),
+        }
     }
 
     /// Opens an uncompressed `.ko`. A compressed file goes through [`crate::compress::plain_module`] first.
@@ -90,17 +111,18 @@ impl<'a> Module<'a> {
         {
             warnings.push(Warning::MissingThisModule);
         }
-        let versions = one(b"__versions", "more than one __versions section")?
+        // The loader takes the first of these that has `SHF_ALLOC` and ignores the others (`find_sec`).
+        let loaded = |name: &'static [u8]| -> Result<Option<&'a [u8]>> {
+            elf.sections_named(name)
+                .find(|h| h.flags & SHF_ALLOC != 0)
+                .map(|h| elf.section_bytes(h))
+                .transpose()
+        };
+        let versions = loaded(b"__versions")?
             .map(|s| Versions::parse(s, elf.class, elf.endian))
             .transpose()?;
-        let crcs = one(
-            b"__version_ext_crcs",
-            "more than one __version_ext_crcs section",
-        )?;
-        let names = one(
-            b"__version_ext_names",
-            "more than one __version_ext_names section",
-        )?;
+        let crcs = loaded(b"__version_ext_crcs")?;
+        let names = loaded(b"__version_ext_names")?;
         let ext_versions = match (crcs, names) {
             (Some(c), Some(n)) => Some(versions::parse_extended(c, n, elf.endian)?),
             (None, None) => None,

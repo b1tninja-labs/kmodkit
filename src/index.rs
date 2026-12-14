@@ -48,18 +48,19 @@ pub struct AliasLine<'a> {
     pub module: &'a str,
 }
 
-fn parse_aliases(text: &str) -> Result<Vec<AliasLine<'_>>> {
+/// Each line with its 1-based number. `depmod` does not escape the pattern, which may hold spaces; a module name cannot.
+fn parse_aliases(text: &str) -> Result<Vec<(usize, AliasLine<'_>)>> {
     let mut out = Vec::new();
     for (i, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let mut f = line.split(' ');
-        match (f.next(), f.next(), f.next(), f.next()) {
-            (Some("alias"), Some(pattern), Some(module), None)
-                if !pattern.is_empty() && !module.is_empty() =>
-            {
-                out.push(AliasLine { pattern, module });
+        match line
+            .strip_prefix("alias ")
+            .and_then(|rest| rest.rsplit_once(' '))
+        {
+            Some((pattern, module)) if !pattern.is_empty() && !module.is_empty() => {
+                out.push((i + 1, AliasLine { pattern, module }));
             }
             _ => return Err(Error::BadLine(i + 1, "not `alias <pattern> <module>`")),
         }
@@ -73,7 +74,7 @@ fn parse_aliases(text: &str) -> Result<Vec<AliasLine<'_>>> {
 ///
 /// [`Error::BadLine`] for any other line that is not `alias <pattern> <module>`.
 pub fn parse_alias(text: &str) -> Result<Vec<AliasLine<'_>>> {
-    parse_aliases(text)
+    Ok(parse_aliases(text)?.into_iter().map(|(_, l)| l).collect())
 }
 
 /// Parses `modules.symbols`: `alias symbol:<name> <module>`; the `symbol:` prefix is removed from the returned pattern.
@@ -82,12 +83,14 @@ pub fn parse_alias(text: &str) -> Result<Vec<AliasLine<'_>>> {
 ///
 /// [`Error::BadLine`] for a line that is not an alias line or whose pattern lacks the `symbol:` prefix.
 pub fn parse_symbols(text: &str) -> Result<Vec<AliasLine<'_>>> {
-    let mut lines = parse_aliases(text)?;
-    for (i, l) in lines.iter_mut().enumerate() {
-        l.pattern = l
-            .pattern
-            .strip_prefix("symbol:")
-            .ok_or(Error::BadLine(i + 1, "pattern lacks `symbol:`"))?;
-    }
-    Ok(lines)
+    parse_aliases(text)?
+        .into_iter()
+        .map(|(n, mut l)| {
+            l.pattern = l
+                .pattern
+                .strip_prefix("symbol:")
+                .ok_or(Error::BadLine(n, "pattern lacks `symbol:`"))?;
+            Ok(l)
+        })
+        .collect()
 }

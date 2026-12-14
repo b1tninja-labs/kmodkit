@@ -48,7 +48,7 @@ fn symvers_parse() {
     );
     // refused lines carry their number
     for (text, line) in [
-        ("0x1\ta\tm\tEXPORT_SYMBOL\n", 1),
+        ("0x1\ta\tm\n", 1),
         ("0x1\ta\tm\tEXPORT_SYMBOL\t\n\n", 2),
         ("0x1\t\tm\tEXPORT_SYMBOL\t\n", 1),
         ("0x1\ta\t\tEXPORT_SYMBOL\t\n", 1),
@@ -61,4 +61,34 @@ fn symvers_parse() {
             other => panic!("{text:?}: {other:?}"),
         }
     }
+}
+
+/// The orders `write_dump` used at v4.19 and v5.4.
+#[test]
+fn symvers_old_orders() {
+    let v419 =
+        "0x00000001\tprintk\tvmlinux\tEXPORT_SYMBOL\n0x00000002\ta\tm\tEXPORT_UNUSED_SYMBOL_GPL\n";
+    let s = Symvers::parse(v419).unwrap();
+    let got: Vec<_> = s
+        .exports()
+        .iter()
+        .map(|e| (e.name, e.module, e.gpl_only, e.namespace))
+        .collect();
+    assert_eq!(
+        got,
+        [("printk", "vmlinux", false, ""), ("a", "m", true, "")]
+    );
+    let v54 =
+        "0x00000001\tprintk\t\tvmlinux\tEXPORT_SYMBOL\n0x00000002\ta\tNS\tm\tEXPORT_SYMBOL_GPL\n";
+    let s = Symvers::parse(v54).unwrap();
+    let got: Vec<_> = s
+        .exports()
+        .iter()
+        .map(|e| (e.name, e.module, e.gpl_only, e.namespace))
+        .collect();
+    assert_eq!(
+        got,
+        [("printk", "vmlinux", false, ""), ("a", "m", true, "NS")]
+    );
+    assert!(s.unknown_kind_lines.is_empty());
 }

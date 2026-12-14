@@ -13,7 +13,7 @@ pub struct Export<'a> {
     pub name: &'a str,
     /// The exporting module (`vmlinux` for the kernel proper).
     pub module: &'a str,
-    /// True for `EXPORT_SYMBOL_GPL`.
+    /// True for `EXPORT_SYMBOL_GPL` (and the old `EXPORT_UNUSED_SYMBOL_GPL`).
     pub gpl_only: bool,
     /// The namespace, empty for none.
     pub namespace: &'a str,
@@ -24,17 +24,19 @@ pub struct Export<'a> {
 pub struct Symvers<'a> {
     exports: Vec<Export<'a>>,
     index: HashMap<&'a str, Vec<usize>>,
-    /// 1-based numbers of lines whose export kind is neither `EXPORT_SYMBOL` nor `EXPORT_SYMBOL_GPL`; `modpost` skips
-    /// them with an error, so they are not in [`Symvers::exports`].
+    /// 1-based numbers of lines whose export kind is not one `modpost` has written (see [`Symvers::parse`]); they are not
+    /// in [`Symvers::exports`].
     pub unknown_kind_lines: Vec<usize>,
 }
 
 impl<'a> Symvers<'a> {
-    /// Parses the five tab-separated fields of every line.
+    /// Parses the tab-separated fields of every line, in any of the three orders `write_dump` has used:
+    /// `crc symbol module kind namespace` (current), `crc symbol namespace module kind` (v5.4) and
+    /// `crc symbol module kind` (v4.19).
     ///
     /// # Errors
     ///
-    /// [`Error::BadLine`] for a line with fewer than five fields, an empty symbol or module, or a CRC that is not hex
+    /// [`Error::BadLine`] for a line with too few fields, an empty symbol or module, or a CRC that is not hex
     /// (an optional `0x` is allowed) or does not fit 32 bits; `modpost` treats these as fatal.
     pub fn parse(text: &'a str) -> Result<Self> {
         let mut out = Self::default();
@@ -44,11 +46,16 @@ impl<'a> Symvers<'a> {
         }
         for (i, line) in body.split('\n').enumerate() {
             let n = i + 1;
-            let mut f = line.splitn(5, '\t');
-            let (Some(crc), Some(name), Some(module), Some(kind), Some(namespace)) =
-                (f.next(), f.next(), f.next(), f.next(), f.next())
-            else {
-                return Err(Error::BadLine(n, "fewer than five tab-separated fields"));
+            let f: Vec<&'a str> = line.splitn(5, '\t').collect();
+            let is_kind = |s: &str| s.starts_with("EXPORT_");
+            let (crc, name, module, kind, namespace) = match *f.as_slice() {
+                [crc, name, module, kind] if is_kind(kind) => (crc, name, module, kind, ""),
+                // v5.4 put the namespace third, so its kind is last.
+                [crc, name, namespace, module, kind] if !is_kind(module) && is_kind(kind) => {
+                    (crc, name, module, kind, namespace)
+                }
+                [crc, name, module, kind, namespace] => (crc, name, module, kind, namespace),
+                _ => return Err(Error::BadLine(n, "too few tab-separated fields")),
             };
             if name.is_empty() || module.is_empty() {
                 return Err(Error::BadLine(n, "empty symbol or module"));
@@ -60,8 +67,8 @@ impl<'a> Symvers<'a> {
             let crc = u32::from_str_radix(digits, 16)
                 .map_err(|_| Error::BadLine(n, "crc is not a 32-bit hex number"))?;
             let gpl_only = match kind {
-                "EXPORT_SYMBOL_GPL" => true,
-                "EXPORT_SYMBOL" => false,
+                "EXPORT_SYMBOL_GPL" | "EXPORT_UNUSED_SYMBOL_GPL" => true,
+                "EXPORT_SYMBOL" | "EXPORT_UNUSED_SYMBOL" | "EXPORT_SYMBOL_GPL_FUTURE" => false,
                 _ => {
                     out.unknown_kind_lines.push(n);
                     continue;

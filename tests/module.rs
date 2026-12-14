@@ -113,3 +113,42 @@ fn module_hostile() {
         }
     }
 }
+
+/// The loader reads the first version section with `SHF_ALLOC`; `kmod` clears the flag to strip one.
+#[test]
+fn module_versions_need_alloc() {
+    for f in ALL {
+        let table = |crc, flags| {
+            let mut s = sec("__versions", versions(f, &[(crc, "printk")]));
+            s.flags = flags;
+            s
+        };
+        let stripped = build_elf(f, 1, &[table(1, 0)]);
+        assert!(Module::parse(&stripped).unwrap().versions.is_none());
+        let two = build_elf(f, 1, &[table(1, 0), table(2, 2), table(3, 2)]);
+        let m = Module::parse(&two).unwrap();
+        assert_eq!(m.imports().unwrap()[0].crc_word, 2);
+    }
+}
+
+/// A current kernel compares the extended table when there is one.
+#[test]
+fn module_imports_prefer_extended() {
+    for f in ALL {
+        let file = build_elf(
+            f,
+            1,
+            &[
+                sec("__versions", versions(f, &[(2, "module_layout")])),
+                sec("__version_ext_crcs", ext_crcs(f, &[2, 1])),
+                sec(
+                    "__version_ext_names",
+                    ext_names(&["module_layout", "printk"]),
+                ),
+            ],
+        );
+        let imports = Module::parse(&file).unwrap().imports().unwrap();
+        assert_eq!(imports.len(), 2);
+        assert_eq!((imports[1].name, imports[1].crc_word), (&b"printk"[..], 1));
+    }
+}

@@ -70,6 +70,7 @@ pub struct Sec {
     pub data: Vec<u8>,
     pub link: u32,
     pub info: u32,
+    pub flags: u64,
 }
 
 pub fn sec(name: &str, data: Vec<u8>) -> Sec {
@@ -79,6 +80,7 @@ pub fn sec(name: &str, data: Vec<u8>) -> Sec {
         data,
         link: 0,
         info: 0,
+        flags: 2, // SHF_ALLOC, as in a linked module
     }
 }
 
@@ -141,19 +143,20 @@ pub fn build_elf_for(f: Fmt, etype: u16, machine: u16, secs: &[Sec]) -> Vec<u8> 
     f.w16(&mut v, shnum - 1);
     assert_eq!(v.len(), ehsize);
     v.extend_from_slice(&body);
-    let hdr = |v: &mut Vec<u8>, name: u32, kind: u32, off: u64, size: u64, li: (u32, u32)| {
-        f.w32(v, name);
-        f.w32(v, kind);
-        f.wword(v, 0); // flags
-        f.wword(v, 0); // addr
-        f.wword(v, off);
-        f.wword(v, size);
-        f.w32(v, li.0); // link
-        f.w32(v, li.1); // info
-        f.wword(v, 1); // addralign
-        f.wword(v, 0); // entsize
-    };
-    hdr(&mut v, 0, 0, 0, 0, (0, 0));
+    let hdr =
+        |v: &mut Vec<u8>, name: u32, kind: u32, off: u64, size: u64, li: (u32, u32), flags: u64| {
+            f.w32(v, name);
+            f.w32(v, kind);
+            f.wword(v, flags); // flags
+            f.wword(v, 0); // addr
+            f.wword(v, off);
+            f.wword(v, size);
+            f.w32(v, li.0); // link
+            f.w32(v, li.1); // info
+            f.wword(v, 1); // addralign
+            f.wword(v, 0); // entsize
+        };
+    hdr(&mut v, 0, 0, 0, 0, (0, 0), 0);
     for (i, s) in secs.iter().enumerate() {
         hdr(
             &mut v,
@@ -162,9 +165,18 @@ pub fn build_elf_for(f: Fmt, etype: u16, machine: u16, secs: &[Sec]) -> Vec<u8> 
             offs[i + 1],
             s.data.len() as u64,
             (s.link, s.info),
+            s.flags,
         );
     }
-    hdr(&mut v, strtab_name, 3, str_off, shstr.len() as u64, (0, 0));
+    hdr(
+        &mut v,
+        strtab_name,
+        3,
+        str_off,
+        shstr.len() as u64,
+        (0, 0),
+        0,
+    );
     v
 }
 

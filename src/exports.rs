@@ -332,7 +332,7 @@ impl<'a> Reader<'_, 'a> {
         Ok((Layout::of(relative, n), out))
     }
 
-    /// Fills the CRCs of one table from its `__kcrctab`: a literal word from v6.4, before that a 32-bit `S + A`
+    /// Fills the CRCs of one table from its `__kcrctab`: a literal word from v5.19, before that a 32-bit `S + A`
     /// against the absolute symbol `__crc_<name>`.
     fn crcs(&self, index: usize, bytes: &[u8], entries: &mut [Export<'a>]) -> Result<()> {
         if bytes.len() as u64 != 4 * entries.len() as u64 {

@@ -119,7 +119,7 @@ no relocation (`export.h` v5.4).
 x86-64 objects are `ELFCLASS64` and little-endian, AArch64 objects `ELFCLASS64` of either byte order (the psABI sections are
 in `docs/sources.md`).
 
-**CRC.** `__kcrctab` holds one 4-byte word per entry of its table, in the same order. From v6.4 the word is the CRC
+**CRC.** `__kcrctab` holds one 4-byte word per entry of its table, in the same order. From v5.19 the word is the CRC
 (`SYMBOL_CRC`). Before that it is `.long __crc_<sym>` with `__crc_<sym>` declared weak (`export.h`), and genksyms defines the
 symbol in a linker script (`__crc_<sym> = 0x...;`, `scripts/genksyms/genksyms.c`) applied by `ld -r`
 (`scripts/Makefile.build` v4.19, v5.4): in the `.ko` it is an absolute symbol and the word a 32-bit `S + A` relocation
