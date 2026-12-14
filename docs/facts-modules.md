@@ -85,19 +85,55 @@ equal. Mismatch: "version magic '%s' should be '%s'".
 
 ## 5. Exported symbols in a `.ko`
 
-Section names and entry shapes are the `vmlinuxkit` facts (`../vmlinuxkit/docs/facts-kallsyms.md` §2.2 to §2.5): `__ksymtab`,
-`__ksymtab_gpl`, `__kcrctab`, `__kcrctab_gpl`, `__ksymtab_strings`, in a `.ko` as input sections `___ksymtab+NAME` merged by the
-linker (`.ko` is an `ld -r` product: the loader finds `__ksymtab`, `__ksymtab_gpl`, `__kcrctab`, `__kcrctab_gpl` by name,
-`find_module_sections`, v6.12).
+The entry layouts of `struct kernel_symbol` and the CRC storage history are `vmlinuxkit`'s
+(`../vmlinuxkit/docs/facts-kallsyms.md` §2.2 to §2.5). This section states what differs in a relocatable object.
 
-What differs from `vmlinux` and is this crate's: in a relocatable object the PREL32 or absolute pointer fields of a
-`kernel_symbol` are **zero in the file bytes and carried by relocations** in `.rela__ksymtab`; before v6.4 the CRC is a relocation
-against the absolute symbol `__crc_<sym>`, from v6.4 a literal word. Recovering names and values from a `.ko` therefore
-needs the processor-specific relocation semantics, which are not read (`docs/sources.md`, "Not read"). So only the *CRC literal*
-case (v6.4 and later) is a pure byte read; names always need relocations or symbols. Rows `exports.*` are `[blocked]`.
+**Sections.** Each export is emitted into its own input sections (`___ksymtab+NAME`, `___kcrctab+NAME`, with `_gpl` before
+the `+` until v7.1). The `.ko` link (`ld -r`, `scripts/Makefile.modfinal`) merges them, sorted by name, into `__ksymtab`,
+`__ksymtab_gpl`, `__kcrctab`, `__kcrctab_gpl` (`scripts/module-common.lds` v4.19 and v5.4, `scripts/module.lds.S` v6.4 to
+v6.12) or `__ksymtab`, `__kcrctab`, `__kflagstab` (v7.3). `__ksymtab_strings` has no rule there and keeps its name. The
+v4.19 and v5.4 scripts also collect `__ksymtab_unused`, `_unused_gpl` and `_gpl_future`; this crate refuses a module with
+bytes in one of those (`Unsupported`) rather than leave exports out.
 
-v7.1 and later: no `__ksymtab_gpl` / `__kcrctab_gpl` (the loader says "ignoring obsolete section"); the GPL-only bit is a byte per
-symbol in `__kflagstab` (`KSYM_FLAG_GPL_ONLY` = `1 << 0`), parallel to `__ksymtab`.
+**Pointer fields.** The fields of an entry are not values in the file: each is carried by an entry of the relocation
+section of the table (`SHT_RELA`, gABI §4.reloc), whose target is a symbol plus an addend. The forms are:
+
+- PREL32: `.long sym - .` per field (`export.h` v4.19, v5.4, v6.4; `export-internal.h` v6.5 on), a 32-bit `S + A - P`
+  relocation. The loader adds the field's address back (`offset_to_ptr`), so the field designates `S + A`.
+- Absolute: a pointer per field (a `struct kernel_symbol` initialiser in `export.h`; `.quad sym` in `export-internal.h`
+  from v6.5 on 64-bit), a 64-bit `S + A` relocation. x86-64 and arm64 select PREL32 from v4.19, so this form is older
+  kernels and ports that do not select it (`vmlinuxkit` §2.2).
+
+`S` for a symbol defined in a relocatable file is `st_value` bytes into the section `st_shndx` (gABI §4.symtab, Symbol
+Values). So a value is known as a section and an offset, not an address. A name or namespace field must land in
+`__ksymtab_strings`; a namespace is the empty string (v6.5 on) or, before that for a symbol without one, the literal 0 with
+no relocation (`export.h` v5.4).
+
+**Relocation numbers** (the only ones applied; anything else in a table is `Unsupported`):
+
+| Machine (`e_machine`) | NONE | 64-bit `S+A` | 32-bit `S+A` | 32-bit `S+A-P` |
+|---|---|---|---|---|
+| x86-64 (`EM_X86_64` = 62) | `R_X86_64_NONE` 0 | `R_X86_64_64` 1 | `R_X86_64_32` 10 | `R_X86_64_PC32` 2 |
+| AArch64 (`EM_AARCH64` = 183) | `R_AARCH64_NONE` 0, and 256 (withdrawn) | `R_AARCH64_ABS64` 257 | `R_AARCH64_ABS32` 258 | `R_AARCH64_PREL32` 261 |
+
+x86-64 objects are `ELFCLASS64` and little-endian, AArch64 objects `ELFCLASS64` of either byte order (the psABI sections are
+in `docs/sources.md`).
+
+**CRC.** `__kcrctab` holds one 4-byte word per entry of its table, in the same order. From v6.4 the word is the CRC
+(`SYMBOL_CRC`). Before that it is `.long __crc_<sym>` with `__crc_<sym>` declared weak (`export.h`), and genksyms defines the
+symbol in a linker script (`__crc_<sym> = 0x...;`, `scripts/genksyms/genksyms.c`) applied by `ld -r`
+(`scripts/Makefile.build` v4.19, v5.4): in the `.ko` it is an absolute symbol and the word a 32-bit `S + A` relocation
+against it. When genksyms produced none, the weak reference stays undefined; this crate reports no CRC.
+`CONFIG_MODULE_REL_CRCS` (PowerPC) is not x86-64 or arm64.
+
+**GPL.** Before v7.1 it is the table the entry is in. From v7.1 there is one table and `__kflagstab` holds one byte per
+entry, `KSYM_FLAG_GPL_ONLY` = `1 << 0`; the loader ignores `__ksymtab_gpl` and `__kcrctab_gpl` with a warning
+(`find_module_sections` v7.3), and so does this crate (`Exports::ignored_gpl_tables`).
+
+**The entry shape is inferred.** Nothing in the file states whether an entry has two or three fields. This crate takes the
+one shape in which every value field is relocated to something other than a string and every name field to a string (and a
+third field to a string, or is an unrelocated 0). Both fitting or neither is an error. The names are capped at 4096 bytes,
+the crate's own limit.
 
 ## 6. Module signature trailer
 

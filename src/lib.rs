@@ -1,22 +1,27 @@
 //! Read-only, sans-I/O reader for Linux loadable kernel modules (`.ko`).
 //!
 //! The caller supplies bytes; nothing here opens a file, loads a module, verifies a signature or decompresses. The
-//! readers cover the `.modinfo` strings, the import CRC tables (`__versions` and the extended pair), the signature
-//! trailer, compressed-module identification, `Module.symvers`, the `depmod` text files, and the comparison that
-//! explains a loader's "disagrees about version of symbol". Layouts come from the kernel sources pinned in
-//! `docs/sources.md`; `docs/facts-modules.md` states each fact once.
+//! readers cover the `.modinfo` strings, the import CRC tables (`__versions` and the extended pair), the exported
+//! symbols, the signature trailer, compressed-module identification, `Module.symvers`, the `depmod` text files, and the
+//! comparison that explains a loader's "disagrees about version of symbol". Layouts come from the kernel sources pinned
+//! in `docs/sources.md`, relocation types from the x86-64 and `AArch64` psABIs cited there; `docs/facts-modules.md`
+//! states each fact once.
 //!
-//! Exported-symbol tables inside a `.ko` need relocation semantics that are not read yet (`ROADMAP.md`, rows `exports.*`).
+//! [`Module::exports`] reads the export tables of an x86-64 or `AArch64` module (name, namespace, CRC, GPL flag and
+//! where the value is). It has been checked against synthetic modules, not yet against a real `.ko` (`ROADMAP.md`, row
+//! `exports.real`).
 
 mod bytes;
 pub mod compress;
 pub mod crc;
 pub mod elf;
 mod error;
+pub mod exports;
 pub mod index;
 pub mod modinfo;
 pub mod module;
 pub mod sig;
+mod symtab;
 pub mod symvers;
 pub mod versions;
 
@@ -24,6 +29,7 @@ pub use bytes::Endian;
 pub use compress::{Compression, Decompressor};
 pub use elf::{Class, Elf};
 pub use error::{Error, Result};
+pub use exports::{Export, Exports};
 pub use modinfo::ModInfo;
 pub use module::{Module, Warning};
 pub use symvers::Symvers;

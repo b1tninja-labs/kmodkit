@@ -2,6 +2,7 @@
 
 use crate::elf::{ET_REL, Elf};
 use crate::error::{Error, Result};
+use crate::exports::{self, Exports};
 use crate::modinfo::ModInfo;
 use crate::sig::{self, Signature};
 use crate::versions::{self, ExtVersion, Versions};
@@ -40,6 +41,15 @@ pub struct Module<'a> {
 }
 
 impl<'a> Module<'a> {
+    /// The symbols this module exports, read on request from `__ksymtab` and its companions.
+    ///
+    /// # Errors
+    ///
+    /// As [`exports::read`].
+    pub fn exports(&self) -> Result<Exports<'a>> {
+        exports::read(&self.elf)
+    }
+
     /// Opens an uncompressed `.ko`. A compressed file goes through [`crate::compress::plain_module`] first.
     ///
     /// # Errors

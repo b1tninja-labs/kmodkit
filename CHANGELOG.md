@@ -6,7 +6,10 @@
   v34.4, version boundaries pinned, layout facts in `docs/facts-modules.md`, `ROADMAP.md` with 35 rows.
 - M1 and M2 (2026-12-05): `Module::parse` (ET_REL ELF, signature trailer split, `.modinfo`, `__versions`, extended versions),
   `ModInfo`, `Versions` and `parse_extended`, `sig::find`, `Compression::sniff` and the `Decompressor` seam, `Symvers`,
-  `crc::explain` and `crc::same_magic`, `index::{parse_dep, parse_alias, parse_symbols}`. Exports of a `.ko` are not built.
+  `crc::explain` and `crc::same_magic`, `index::{parse_dep, parse_alias, parse_symbols}`.
+- M3 exports (2026-12-13): `Module::exports` / `exports::read` (name, namespace, CRC, GPL flag, value) from
+  `.symtab` and `SHT_RELA` of x86-64 and arm64 modules, PREL32 and absolute entries, literal and `__crc_` CRCs,
+  `__kflagstab`; `Error::Unsupported`; `kmodkit info` lists exports. Synthetic modules only (`exports.real` is open).
 - `kmodkit` command (`info`, `explain`), hand-rolled arguments, read-only, 256 MiB file cap.
 - crates.io preparation: `repository`, keywords, categories, an `include` allow-list, `release.yml`, `docs/publishing.md`.
 - Nothing is published; `publish = false`.

@@ -14,6 +14,8 @@ pub enum Error {
     Invalid(&'static str),
     /// A count or length from the input is above the crate's cap.
     TooLarge(&'static str),
+    /// The input is well formed as far as it was read, but this crate does not read that variant.
+    Unsupported(&'static str),
     /// A text line could not be parsed; the number is 1-based.
     BadLine(usize, &'static str),
     /// The caller's decompressor refused the input.
@@ -27,6 +29,7 @@ impl fmt::Display for Error {
             Self::BadMagic(w) => write!(f, "bad magic: {w}"),
             Self::Invalid(w) => write!(f, "invalid: {w}"),
             Self::TooLarge(w) => write!(f, "too large: {w}"),
+            Self::Unsupported(w) => write!(f, "unsupported: {w}"),
             Self::BadLine(n, w) => write!(f, "line {n}: {w}"),
             Self::Decompress(w) => write!(f, "decompress: {w}"),
         }

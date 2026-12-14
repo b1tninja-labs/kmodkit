@@ -233,8 +233,27 @@ impl<'a> Elf<'a> {
         &'s self,
         name: &'s [u8],
     ) -> impl Iterator<Item = &'s SectionHeader> + 's {
-        self.sections
-            .iter()
-            .filter(move |h| self.section_name(h).is_ok_and(|n| n == name))
+        self.sections.iter().filter(move |h| self.name_is(h, name))
+    }
+
+    /// Whether [`Self::section_name`] is `name`, without reading further into the name table than `name` is long.
+    pub(crate) fn name_is(&self, h: &SectionHeader, name: &[u8]) -> bool {
+        if h.name == 0 {
+            return name.is_empty();
+        }
+        if name.contains(&0) || self.shstrndx == 0 {
+            return false;
+        }
+        let Some(table) = self.sections.get(self.shstrndx) else {
+            return false;
+        };
+        let Ok(bytes) = self.section_bytes(table) else {
+            return false;
+        };
+        usize::try_from(h.name)
+            .ok()
+            .and_then(|from| bytes.get(from..))
+            .and_then(|rest| rest.strip_prefix(name))
+            .is_some_and(|after| after.first().is_none_or(|&b| b == 0))
     }
 }

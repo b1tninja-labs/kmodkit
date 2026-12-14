@@ -22,8 +22,8 @@ header moved to UAPI and `__kflagstab` replaced the `_gpl` tables at v7.1).
 
 ## Boundaries
 
-- ELF: a minimal section-table reader lives here (`ROADMAP.md` D1). `elfreader` stays the full reader; this crate does not
-  grow symbols or relocations of its own without that decision being revisited.
+- ELF: a minimal section-table reader lives here (`ROADMAP.md` D1). `elfreader` stays the full reader. The decision was
+  revisited for M3: this crate reads one symbol table and `SHT_RELA` for the export tables and nothing more of either.
 - Kernel-side tables (`vmlinux`'s `__ksymtab`, `kallsyms`): `vmlinuxkit`. It owns the layout facts of `struct kernel_symbol`
   and the CRC storage history; this crate cross-references them (`docs/sources.md`, "Cross-references") and describes only
   what is different in a relocatable object.

@@ -60,6 +60,24 @@ fn info(path: &str) -> Result<(), String> {
         ),
         None => println!("signature: none"),
     }
+    match m.exports() {
+        Ok(x) => {
+            println!("exports: {}", x.entries.len());
+            for e in &x.entries {
+                println!(
+                    "export: {} {}{}{}",
+                    String::from_utf8_lossy(e.name).escape_debug(),
+                    e.crc.map_or("-".into(), |c| format!("{c:#010x}")),
+                    if e.gpl_only { " GPL" } else { "" },
+                    e.namespace.map_or(String::new(), |n| format!(
+                        " ns={}",
+                        String::from_utf8_lossy(n).escape_debug()
+                    )),
+                );
+            }
+        }
+        Err(e) => println!("exports: not read ({e})"),
+    }
     for w in &m.warnings {
         println!("warning: {w:?}");
     }

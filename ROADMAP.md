@@ -24,7 +24,7 @@ Each Obligation carries one tag:
 | M0 (done 2026-12-05) | Sources found and recorded, version boundaries pinned, facts written, roadmap and plan written | none |
 | M1 (done 2026-12-05) | The module file read: ELF sections, `.modinfo`, `__versions`, extended versions, signature trailer | `elf.*`, `modinfo.*`, `versions.*`, `sig.*`, `module.*` |
 | M2 (done 2026-12-05) | Compressed modules identified; `Module.symvers` and the import/export CRC comparison; the `depmod` text files | `compress.*`, `symvers.*`, `crc.*`, `vermagic.*`, `index.*` |
-| M3 | Exported symbols of a `.ko`, which needs relocation semantics (psABI) | `exports.*`, `this-module.*` |
+| M3 | Exported symbols of a `.ko` (done 2026-12-13, x86-64 and arm64, synthetic modules only) and the module name | `exports.*`, `this-module.*` |
 | M4 | Real modules: every `real.*` row | `real.*` |
 | M5 | Later: `modules.builtin.modinfo`, the `.bin` indexes, a command-line tool | `modinfo.builtin`, `index.bin`, `cli.*` |
 
@@ -32,11 +32,11 @@ Each Obligation carries one tag:
 
 | # | Decision | State |
 |---|---|---|
-| D1 | ELF reading: depend on `elfreader` by path, or a small reader in this crate | **Decided in this crate (minimal, `src/elf.rs`)**, as `vmlinuxkit` did. `elfreader` is `publish = false` (a path dependency stops this crate being publishable) and what this crate reads is a section table and section bytes. Revisit when `elfreader` is published and M3 needs symbols and relocations, which it already has (`rel.*`, `sym.*`) |
+| D1 | ELF reading: depend on `elfreader` by path, or a small reader in this crate | **Decided in this crate** (`src/elf.rs`, and from 2026-12-13 `src/symtab.rs` for `.symtab` and `SHT_RELA`), as `vmlinuxkit` did. `elfreader` is `publish = false` (a path dependency stops this crate being publishable). The revisit that M3 called for: the export rows need one symbol table and one relocation form, `ELFCLASS64` only. Revisit again when `elfreader` is published |
 | D2 | Decompressors | Caller-supplied trait only (`compress.seam`), the same decision as `vmlinuxkit` D2 |
 | D3 | Name | `kmodkit`, free on crates.io on 2026-12-05 (`projecthub shells names kmodkit --crates`), not within one keystroke of a live name that the check lists; `publish = false` stays |
 | D4 | Who owns the ksymtab/kcrctab facts | `vmlinuxkit` (`docs/facts-kallsyms.md` §2). This crate states only what differs in a relocatable object and records the v6.4 and v7.1 boundaries it found (`docs/sources.md`); the coordinator should relay them |
-| D5 | Whether the psABI documents for x86-64 and AArch64 relocations may be fetched into the corpus | **Open**, unblocks M3 |
+| D5 | Whether the psABI documents for x86-64 and AArch64 relocations may be fetched into the corpus | **Closed** 2026-12-13: both are in `D:\reference\elf` (pinned 2026-12-05) and are cited in `docs/sources.md` |
 
 ## How the CRC explanation is validated
 
@@ -86,10 +86,11 @@ None were downloaded; the tests build their modules in code. Each is a file the 
 | [ok] | `index.alias`: [parse] `modules.alias` text: `alias <pattern> <module>`, `#` comments skipped, anything else refused with its number (M2) | docs/facts-modules.md §9; depmod.c `output_aliases` v34.4 | `index::index_alias` |
 | [ok] | `index.symbols`: [parse] `modules.symbols` text: `alias symbol:<name> <module>`; a pattern without the prefix refused (M2) | docs/facts-modules.md §9; depmod.c `output_symbols` v34.4 | `index::index_symbols` |
 | [open] | `this-module.name`: [real input] The module name at `3 * word` bytes into `.gnu.linkonce.this_module` (state, then a two-word `list_head`, then `name[64 - word]`). The offsets are derived from the struct, not from a compiled object; a real `.ko` confirms them (R2) (M3) | docs/facts-modules.md §3; module.h `struct module` v6.12 | `blocked::this_module_name` |
-| [open] | `exports.names`: [blocked] Exported names and values of a `.ko` from `__ksymtab` and `__ksymtab_strings`: the entry fields are relocations in an `ET_REL` file, so this needs the relocation semantics of the x86-64 and AArch64 psABIs (decision D5) (M3) | docs/facts-modules.md §5; vmlinuxkit facts-kallsyms §2.2 | `blocked::exports_names` |
-| [open] | `exports.crc`: [blocked] The literal CRC words of `__kcrctab` (v6.4 on) paired with the names (M3) | docs/facts-modules.md §5 | `blocked::exports_crc` |
-| [open] | `exports.legacy-crc`: [blocked] Before v6.4 the CRC is `.long __crc_<sym>`, a relocation against an absolute symbol (M3) | docs/facts-modules.md §5; vmlinuxkit facts-kallsyms §2.4 | `blocked::exports_legacy_crc` |
-| [open] | `exports.kflags`: [blocked] v7.1 and later: the GPL-only bit from `__kflagstab` (`KSYM_FLAG_GPL_ONLY` = 1 << 0), no `_gpl` tables (M3) | docs/facts-modules.md §5; export-internal.h v7.3 | `blocked::exports_kflags` |
+| [ok] | `exports.names`: [parse] Names, namespaces, GPL flag (from the table) and values of a `.ko`'s `__ksymtab` and `__ksymtab_gpl`, each field through its `SHT_RELA` entry and symbol, PREL32 and absolute, 2 and 3 fields, x86-64 and arm64 (both byte orders); other machines `Unsupported` (M3) | docs/facts-modules.md §5; vmlinuxkit facts-kallsyms §2.2; psABI AMD64 §4.4.1; AAELF64 §5.7.5 | `exports::exports_names` |
+| [ok] | `exports.crc`: [parse] The literal CRC words of `__kcrctab` and `__kcrctab_gpl` (v6.4 on) paired with the entries by index, in the file's byte order; a table of the wrong size is refused (M3) | docs/facts-modules.md §5 | `exports::exports_crc` |
+| [ok] | `exports.legacy-crc`: [parse] Before v6.4 the word is a 32-bit `S + A` relocation against the absolute symbol `__crc_<sym>`; a weak undefined one gives no CRC (M3) | docs/facts-modules.md §5; vmlinuxkit facts-kallsyms §2.4; gABI §4.symtab | `exports::exports_legacy_crc` |
+| [ok] | `exports.kflags`: [parse] v7.1 and later: the GPL-only bit from `__kflagstab` (`KSYM_FLAG_GPL_ONLY` = 1 << 0), one byte per entry; `_gpl` tables beside it ignored and reported (M3) | docs/facts-modules.md §5; export-internal.h, module.lds.S, main.c v7.3 | `exports::exports_kflags` |
+| [ok] | `exports.hostile`: [parse] Relocations, symbols, strings and tables that disagree are typed errors (other relocation types, `SHT_REL`, two entries for a place, indexes and targets out of range, long or unterminated names, ambiguous shapes); truncations and byte and section mutations never panic and finish (M3) | AGENTS.md invariants; gABI §4.symtab, §4.reloc | `exports::exports_relocations`, `exports::exports_symbols`, `exports::exports_tables`, `exports::exports_hostile` |
 | [open] | `exports.real`: [real input] The exports of a real `.ko` equal the `Module.symvers` lines of its build, name, CRC, GPL flag and namespace (R1, R2) (M4) | docs/facts-modules.md §5, §7 | `blocked::exports_real` |
 | [open] | `index.bin`: [blocked] `modules.dep.bin`, `modules.alias.bin`, `modules.symbols.bin`: magic `0xB007F457`, major version 2, then a trie documented only in kmod's source comments; kmod calls the format unstable (M5) | docs/sources.md "Not read"; libkmod-index.c v34.4 | `blocked::index_bin` |
 | [open] | `modinfo.builtin`: [parse] `modules.builtin.modinfo`: the same `tag=value` strings with a `name.` prefix (`__MODULE_INFO_PREFIX`), for built-in drivers (M5) | docs/facts-modules.md §2; moduleparam.h v6.12 | `blocked::modinfo_builtin` |
@@ -117,6 +118,18 @@ a real defect class a regression would reintroduce, but the failure mode of that
 | `symvers.*`, `crc.*`, `vermagic.same` | GPL kind inverted; unknown kind not skipped; CRC parsed in base 17; CRC compared as 32 bits; repeated imports not shadowed; `same_magic` inverted |
 | `index.*` | `:` separator changed; `symbol:` prefix changed; `#` comments not skipped |
 | `module.*` | `ET_REL` check disabled; duplicate `.modinfo` allowed; signature trailer not stripped before the ELF read |
+| `exports.names` | addend dropped from a section target and from an absolute one; `STN_UNDEF` read as an entry; undefined symbol read as absolute; empty namespace kept; namespace never read; `_gpl` table not GPL; three-field layout reported as two; nonzero unrelocated namespace accepted; value allowed to point at a string; x86-64 `PC32` and `64` numbers, AArch64 `ABS64`, `PREL32` and NONE 256 changed; big-endian x86-64 and ELF32 AArch64 accepted; `ET_REL` check disabled; section name matched by prefix |
+| `exports.crc` | CRC index stuck at 0; size pairing loosened; word read little-endian; `__kcrctab_gpl` not looked up; CRCs without names accepted |
+| `exports.legacy-crc` | relocation ignored; addend dropped; weak gives 0; strong undefined accepted; wide value truncated; type unchecked; section symbol accepted; misaligned relocation accepted |
+| `exports.kflags` | flags ignored; any bit taken as GPL; `_gpl` tables read beside `__kflagstab`; ignored tables not reported; length pairing loosened |
+| `exports.hostile` | NONE not skipped; duplicate place, second relocation section, `SHT_REL`, odd section size, mixed types and off-field offsets accepted; `SHN_XINDEX` not followed; symbol table type, reserved index, section index and target bounds unchecked; name cap, empty name, unterminated name, any section as strings, duplicate table, differing layouts and `_unused` tables accepted |
+
+The export rows were checked on 2026-12-13: 56 mutations, each run alone against `tests/exports.rs` under a timeout. 55 were
+caught at once. One survived (the addend of an absolute value symbol was dropped); an assertion was added to
+`exports_symbols` and it is caught now. The export emitter was also compared, outside the repository, with x86-64 objects
+assembled by `rustc`'s LLVM and merged by `rust-lld -r` with a linker script like `module.lds.S` (PREL32 and absolute
+entries, literal and `__crc_` CRCs): the reader gave the expected names, namespaces, CRCs and GPL flags. That is not a real
+`.ko`; `exports.real` stays open.
 
 ## What `vmlinuxkit` should be told
 

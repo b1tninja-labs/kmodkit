@@ -63,6 +63,43 @@ URL pattern for each: `https://raw.githubusercontent.com/torvalds/linux/<tag>/<p
 corpus (`rfc_*`, `itu_*` and the others do not cover them). So the kernel tree and kmod tags above are the primary
 sources, and `docs/sources.md` is where they are pinned.
 
+## Kernel sources read for the export rows (retrieved 2026-12-13)
+
+Same URL pattern and the same rule: read, never copied.
+
+| Path | Tags | Used for |
+|---|---|---|
+| `include/linux/export.h` | v4.19, v5.4, v6.4 | the C and `asm` forms of an entry, 2 or 3 fields, the literal 0 namespace, `__CRC_SYMBOL` |
+| `include/linux/export-internal.h` | v6.4, v6.5, v6.12, v7.3 | `__KSYMTAB` (PREL32 and `.quad`), `SYMBOL_CRC`, `SYMBOL_FLAGS` |
+| `scripts/module-common.lds` | v4.19, v5.4 | the `.ko` link merges `___ksymtab+*` and the rest |
+| `scripts/module.lds.S` | v6.4, v6.5, v6.12, v7.3 | the same, and `__kflagstab` at v7.3 |
+| `arch/arm64/include/asm/module.lds.h` | v6.12 | adds no rule for the export sections |
+| `scripts/Makefile.modfinal` | v6.12 | the `.ko` is `ld -r` with `module.lds` |
+| `scripts/Makefile.build` | v4.19, v5.4, v6.4 | the genksyms linker script applied by `ld -r` before v6.4 |
+| `scripts/genksyms/genksyms.c` | v4.19, v5.4 | `__crc_<sym> = 0x%08lx;` |
+| `include/linux/module_symbol.h` | v7.3 | `KSYM_FLAG_GPL_ONLY` |
+| `kernel/module/internal.h` | v6.12, v7.3 | `struct kernel_symbol` |
+| `kernel/module/main.c` | v6.12, v7.3 | `offset_to_ptr` use, namespace 0, `find_module_sections` (`__kflagstab`, obsolete `_gpl`) |
+| `arch/x86/kernel/module.c`, `arch/arm64/kernel/module.c` | v6.12 | cross-check of which relocation types a module loader applies |
+
+## ELF and psABI documents for the export rows
+
+Read through the `primarysource` `elf_*` tools (corpus `D:\reference\elf`, pinned 2026-12-05).
+
+| Citation | Used for |
+|---|---|
+| System V gABI (14th draft, status draft) §4.sheader | `SHT_SYMTAB` 2, `SHT_RELA` 4, `SHT_REL` 9, `SHT_SYMTAB_SHNDX` 18, `sh_link` and `sh_info` of a relocation section, `SHN_UNDEF` 0, `SHN_LORESERVE` 0xff00, `SHN_ABS` 0xfff1, `SHN_XINDEX` 0xffff |
+| gABI §4.symtab | `Elf64_Sym`, `STB_WEAK` 2, `st_value` as a section offset in a relocatable file, `SHT_SYMTAB_SHNDX` |
+| gABI §4.reloc | `Elf64_Rela`, `ELF64_R_SYM`, `ELF64_R_TYPE`, `STN_UNDEF`, composed relocations (refused here) |
+| System V psABI AMD64 1.0 (status draft) §4.1.1 | `ELFCLASS64`, `ELFDATA2LSB`, `EM_X86_64` = 62 |
+| psABI AMD64 §4.4.1, Table 4.9 | `R_X86_64_NONE` 0 (none); `R_X86_64_64` 1 (word64, S+A); `R_X86_64_PC32` 2 (word32, S+A-P); `R_X86_64_32` 10 (word32, S+A, must zero-extend); LP64 uses `Elf64_Rela` only |
+| Arm AAELF64 (2026Q3) §5.2, §5.2.1 | `EM_AARCH64` = 183, `ELFCLASS64`, either byte order |
+| AAELF64 §5.7.4 | `R_AARCH64_NONE` 0; 256 withdrawn, treated as NONE |
+| AAELF64 §5.7.5 | `R_AARCH64_ABS64` 257 (S+A); `R_AARCH64_ABS32` 258 (S+A); `R_AARCH64_PREL32` 261 (S+A-P) |
+
+`elfreader` owns the ELF facts (E1 to E28). Its directory was empty on the machine where the export rows were written, so the
+symbol and relocation entry layouts were read from the gABI sections above and cited to them.
+
 ## Cross-references (one owner per fact)
 
 | Fact | Owner | Where |
@@ -100,9 +137,9 @@ present among those probed; a neighbouring tag listed as "unchecked" was not rea
 
 ## Not read, so not claimed
 
-- **Relocation type numbers and semantics.** Applying `R_X86_64_PC32`, `R_AARCH64_PREL32` and the absolute types to
-  recover a `.ko`'s exported names and CRCs needs the psABIs (x86-64, AArch64). `elfreader` does not name relocation types
-  either. Rows `exports.*` are `[blocked]` on this.
+- **Relocation types other than the ones in `docs/facts-modules.md` §5**, and `SHT_REL` form relocations in an export
+  table (refused as unsupported).
+- **Export tables of machines other than x86-64 and AArch64** (refused as unsupported).
 - **`modules.dep.bin`, `modules.alias.bin`, `modules.symbols.bin` trie layout.** `libkmod-index.c` documents it in a source
   comment, but kmod calls the format unstable (`modules.dep.5.scd`). Only the magic and version were noted.
 - **`struct module` beyond `state`, `list`, `name`.** The remainder depends on the kernel's `.config` (the head has an

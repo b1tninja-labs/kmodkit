@@ -6,22 +6,6 @@
 fn this_module_name() {}
 
 #[test]
-#[ignore = "row exports.names: [blocked] needs relocation semantics (x86-64, AArch64 psABI) that are not in the corpus"]
-fn exports_names() {}
-
-#[test]
-#[ignore = "row exports.crc: [blocked] the CRC literal needs the export names to be useful; same blocker as exports.names"]
-fn exports_crc() {}
-
-#[test]
-#[ignore = "row exports.legacy-crc: [blocked] before v6.4 the CRC is a relocation against an absolute symbol"]
-fn exports_legacy_crc() {}
-
-#[test]
-#[ignore = "row exports.kflags: [blocked] v7.1 __kflagstab, same blocker as exports.names"]
-fn exports_kflags() {}
-
-#[test]
 #[ignore = "row exports.real: [real input] exports of a real .ko equal the Module.symvers lines of its build (R1, R2)"]
 fn exports_real() {}
 
