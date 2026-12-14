@@ -183,7 +183,7 @@ From `tools/depmod.c` v34.4:
 - `modules.alias`: first line a comment `# Aliases extracted from modules themselves.`, then `alias <pattern> <modname>`.
 - `modules.symbols`: comment `# Aliases for symbols, used by symbol_request().`, then `alias symbol:<name> <modname>`.
 - `modules.weakdep`: comment, then `weakdep <modname> <value>`.
-- the `.bin` files start with magic `0xB007F457` and a version word with major `2` (`libkmod-index.c`); contents not read.
+- the `.bin` files are a trie, described in §12.
 
 ## 10. Why a loader says "disagrees about version of symbol"
 
@@ -191,3 +191,75 @@ Module `M` imports `S` and carries `S: crc_m` in `__versions`. The running kerne
 (or `Module.symvers` of its build). Unequal CRCs are rule 4 of §4. Causes the data can show: different kernel
 build or configuration (the CRC covers the symbol's type, so a changed struct changes it), a module built against another
 tree, a symbol that exists in the kernel under another CRC. What the data cannot show: why the build differed.
+
+## 11. Built-in modules: `modules.builtin.modinfo` and `modules.builtin`
+
+`modules.builtin.modinfo` is the raw `.modinfo` section of `vmlinux.o`, copied out with `objcopy -j .modinfo -O binary`
+(`scripts/Makefile.vmlinux_o` v6.12). So it is NUL-separated strings as in §2, each carrying the `KBUILD_MODNAME.` prefix:
+`module.tag=value`. The module name ends at the first `.`; the tag ends at the first `=` after it, so a value may hold
+either byte. kmod's reader (`libkmod-builtin.c` v34.4) refuses the file at a string with no `.`. This crate counts such a
+string and goes on, as it does for one with no `=`, and skips runs of NULs as §2 does.
+
+`modules.builtin` is made from that file (same Makefile): the values of the `file=` strings, split at spaces (modules that
+share an object), adjacent repeats dropped, each written as `kernel/<value>.ko`, one per line. `depmod` refuses a line that
+does not start with a letter, and names the module after the file: the part of the base name before its first `.`, with `-`
+turned into `_` (`path_to_modname`, `shared/util.c` v34.4).
+
+## 12. The `.bin` indexes
+
+One format for `modules.dep.bin`, `modules.alias.bin`, `modules.symbols.bin`, `modules.builtin.bin` and
+`modules.builtin.alias.bin` (kmod v34.4: reader `libkmod/libkmod-index.c`, writer `tools/depmod.c`). kmod does not promise
+that it stays the same. All integers are 32-bit big-endian; strings end at a NUL.
+
+**Header**, 12 bytes: magic `0xB007F457`; version, major in the high half (only `2` is read) and minor in the low half
+(`depmod` writes `1`); the node word of the root. `depmod` puts the root at offset 12.
+
+**Node word**: the low 28 bits are the node's offset from the start of the file; a zero offset means no node. Three high
+bits say which parts the node has: `0x80000000` prefix, `0x40000000` values, `0x20000000` children. `depmod` never sets the
+fourth, and kmod ignores it.
+
+**Node**, the parts present, in this order:
+
+1. prefix: a non-empty string (left out, with its flag, when empty);
+2. children: `first` and `last`, one byte each, `first <= last < 128`, then `last - first + 1` node words, one for each byte
+   from `first` to `last`;
+3. values: a count, then that many pairs of a priority and a string.
+
+A root with no flags has no bytes at all: that is an index with no keys, 12 bytes long.
+
+**Keys.** The trie is path-compressed. A node's key is its parent's key, then the byte of the child slot it hangs from, then
+its own prefix; the root's key is its prefix. Keys and values are 7-bit ASCII (`depmod` refuses anything else). Because a
+NUL ends a key, no writer fills the slot for byte 0.
+
+**Values** are kept in ascending priority, the module's index in `depmod`'s load order (0 for the two builtin indexes).
+
+**What each file holds** (`output_*_bin`):
+
+| File | Key | Value | Looked up by |
+|---|---|---|---|
+| `modules.dep.bin` | module name | the module's `modules.dep` line (§9) | exact key |
+| `modules.alias.bin` | alias pattern, normalised | module name | wildcard |
+| `modules.symbols.bin` | `symbol:<name>` | module name | wildcard |
+| `modules.builtin.bin` | module name | empty string | exact key |
+| `modules.builtin.alias.bin` | `alias=` values of `modules.builtin.modinfo`, normalised | module name | wildcard |
+
+**Exact lookup** (`index_search`): match each node's prefix against the key, and follow the child of the next byte until the
+key is used up; the node reached gives its values, and `modprobe` takes the first.
+
+**Wildcard lookup** (`index_searchwild`): the stored keys are patterns and the key asked for is literal. Walk the trie along
+the key. At the first `*`, `?` or `[` of a stored key, whether inside a prefix or as a child byte, stop comparing bytes:
+take every stored key at and below that point and match its remainder, from that character on, against the rest of the key
+with `fnmatch(pattern, rest, 0)`. The values of all matching keys, exact ones included, are returned in ascending priority.
+Bytes ahead of the first wildcard are compared as they are, so a backslash there is not an escape. kmod's order among equal
+priorities follows from how it builds its list and is not reproduced here.
+
+**`fnmatch` with no flags** (POSIX.1-2024 XCU §2.14.1, §2.14.2; XBD §9.3.5): `*` matches any string, `?` any one byte, a
+backslash makes the next byte literal (also inside brackets), `[...]` is a set with ranges, negated by `!`, with `]` literal
+when first; a `[` with no closing `]` is literal. `/` and `.` are not special (the rules of §2.14.3 are for file names).
+POSIX leaves a leading `^` and a trailing backslash unspecified: here `^` negates and a trailing backslash matches nothing.
+Character classes, collating symbols and equivalence classes are not implemented; `depmod`'s normalisation, below, rejects
+their nested brackets, so it cannot write them.
+
+**Alias normalisation** (`alias_normalize`, `shared/util.c`): `depmod` stores, and `modprobe` asks for, an alias with each
+`-` outside `[...]` turned into `_`; a `]` with no `[` before it, or a `[` never closed, is an error. `modules.symbols.bin`
+keys are written without this step.

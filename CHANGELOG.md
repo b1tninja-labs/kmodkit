@@ -10,6 +10,7 @@
 - M3 exports (2026-12-13): `Module::exports` / `exports::read` (name, namespace, CRC, GPL flag, value) from
   `.symtab` and `SHT_RELA` of x86-64 and arm64 modules, PREL32 and absolute entries, literal and `__crc_` CRCs,
   `__kflagstab`; `Error::Unsupported`; `kmodkit info` lists exports. Synthetic modules only (`exports.real` is open).
+- M5, in part (2026-12-13): `index_bin` (`modules.*.bin`: exact and wildcard lookup, `normalize_alias`), `builtin`
+  (`BuiltinModinfo`, `parse_builtin`, `module_name`).
 - `kmodkit` command (`info`, `explain`), hand-rolled arguments, read-only, 256 MiB file cap.
 - crates.io preparation: `repository`, keywords, categories, an `include` allow-list, `release.yml`, `docs/publishing.md`.
-- Nothing is published; `publish = false`.

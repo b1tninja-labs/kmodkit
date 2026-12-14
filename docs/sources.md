@@ -44,6 +44,8 @@ Tags v6.13 to v7.2 were probed by presence of specific strings only (below), not
 | `scripts/sign-file.c` | v6.12 | read for the trailer writer; behaviour agrees with `module_signature.h` |
 | `Documentation/kbuild/modules.rst` | v6.12 | out-of-tree module conventions, `Module.symvers` |
 | `Documentation/admin-guide/module-signing.rst` | v6.12 | the trailer, `CONFIG_MODULE_SIG*`, "~Module signature appended~" prose |
+| `scripts/Makefile.vmlinux_o` | v6.12 | how `modules.builtin.modinfo` and `modules.builtin` are made (read 2026-12-13) |
+| `Documentation/kbuild/kbuild.rst` | v6.12 | what those two files are for (read 2026-12-13) |
 
 URL pattern for each: `https://raw.githubusercontent.com/torvalds/linux/<tag>/<path>`; files that did not exist at a tag
 (404) are the evidence for the "first tag" boundaries below.
@@ -54,8 +56,11 @@ URL pattern for each: `https://raw.githubusercontent.com/torvalds/linux/<tag>/<p
 |---|---|
 | `man/modules.dep.5.scd`, `man/modules.dep.bin.5` | what `modules.dep` and `modules.dep.bin` are (the man page says the text file is for humans only, the format may change) |
 | `man/depmod.8.scd`, `man/modinfo.8.scd`, `man/depmod.d.5.scd` | tool behaviour |
-| `tools/depmod.c` | the text file writers: `output_deps` (`path:` then space-separated dependency paths, transitive and sorted), `output_aliases` (`alias <pattern> <module>`), `output_symbols` (`alias symbol:<name> <module>`), `output_weakdeps` |
-| `libkmod/libkmod-index.c` | the `.bin` index header (`INDEX_MAGIC` and version), read only, the trie rows are not built (below) |
+| `tools/depmod.c` | the `.bin` writers (`index_insert`, `index_write`, `output_*_bin`, facts §12, read 2026-12-13) and the text file writers: `output_deps` (`path:` then space-separated dependency paths, transitive and sorted), `output_aliases` (`alias <pattern> <module>`), `output_symbols` (`alias symbol:<name> <module>`), `output_weakdeps` |
+| `libkmod/libkmod-index.c` | the `.bin` index header, node layout, exact and wildcard lookup (facts §12); read 2026-12-13 |
+| `libkmod/libkmod.c`, `libkmod/libkmod-module.c` | which lookup each index gets, and that `modprobe` normalises an alias before asking |
+| `libkmod/libkmod-builtin.c` | kmod's reader of `modules.builtin.modinfo` (§11); read 2026-12-13 |
+| `shared/util.c` | `alias_normalize`, `path_to_modname`, `modname_normalize`; read 2026-12-13 |
 | `libkmod/libkmod-file.c` | compressed-module magics kmod recognises (zstd, xz, gzip) |
 | `libkmod/libkmod-signature.c`, `libkmod/libkmod-elf.c`, `libkmod/libkmod-module.c` | cross-check of the trailer and of the `__versions` / `.modinfo` readers (kmod's own `modinfo` view) |
 
@@ -100,6 +105,11 @@ Read through the `primarysource` `elf_*` tools (corpus `D:\reference\elf`, pinne
 `elfreader` owns the ELF facts (E1 to E28). Its directory was empty on the machine where the export rows were written, so the
 symbol and relocation entry layouts were read from the gABI sections above and cited to them.
 
+## Standards
+
+Pattern matching in the wildcard lookup: POSIX.1-2024, XCU §2.14 and XBD §9.3.5, read on 2026-12-13 through the
+`primarysource` `posix_*` tools.
+
 ## Cross-references (one owner per fact)
 
 | Fact | Owner | Where |
@@ -140,12 +150,9 @@ present among those probed; a neighbouring tag listed as "unchecked" was not rea
 - **Relocation types other than the ones in `docs/facts-modules.md` §5**, and `SHT_REL` form relocations in an export
   table (refused as unsupported).
 - **Export tables of machines other than x86-64 and AArch64** (refused as unsupported).
-- **`modules.dep.bin`, `modules.alias.bin`, `modules.symbols.bin` trie layout.** `libkmod-index.c` documents it in a source
-  comment, but kmod calls the format unstable (`modules.dep.5.scd`). Only the magic and version were noted.
 - **`struct module` beyond `state`, `list`, `name`.** The remainder depends on the kernel's `.config` (the head has an
   optional `build_id`). Offsets of `init` and `exit` are not derivable from the header alone.
-- **`depmod.d`, `modprobe.d`, `modules.builtin`, `modules.builtin.modinfo`, `modules.order`, `modules.softdep`, `modules.devname`**
-  beyond the three text files above.
+- **`depmod.d`, `modprobe.d`, `modules.order`, `modules.softdep`, `modules.devname`, `modules.builtin.ranges`.**
 - **MODULE_DEVICE_TABLE output** (`file2alias.c` generates `alias` strings from device ID tables). The sections are not parsed;
   the finished `alias=` strings in `.modinfo` are.
 - Whether kernels before v4.19 have the same `.modinfo` and `__versions` layout: not read.

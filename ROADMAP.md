@@ -26,7 +26,7 @@ Each Obligation carries one tag:
 | M2 (done 2026-12-05) | Compressed modules identified; `Module.symvers` and the import/export CRC comparison; the `depmod` text files | `compress.*`, `symvers.*`, `crc.*`, `vermagic.*`, `index.*` |
 | M3 | Exported symbols of a `.ko` (done 2026-12-13, x86-64 and arm64, synthetic modules only) and the module name | `exports.*`, `this-module.*` |
 | M4 | Real modules: every `real.*` row | `real.*` |
-| M5 | Later: `modules.builtin.modinfo`, the `.bin` indexes, a command-line tool | `modinfo.builtin`, `index.bin`, `cli.*` |
+| M5 | Later: `modules.builtin.modinfo`, the `.bin` indexes (both done 2026-12-13), a command-line tool | `modinfo.builtin`, `builtin.*`, `index.bin*`, `index.wild`, `cli.*` |
 
 ## Owner decisions
 
@@ -55,7 +55,7 @@ None were downloaded; the tests build their modules in code. Each is a file the 
 | R2 | A second `.ko` that exports symbols and one built for a different architecture (arm64), with its `Module.symvers`; a compiled `.ko` so `struct module` offsets can be checked | `this-module.name`, `exports.real` |
 | R3 | A signed `.ko` (a distribution that signs: Fedora, Ubuntu, Debian) | `real.sig` |
 | R4 | The same module as `.ko.xz`, `.ko.zst` and `.ko.gz` (Arch: zst; Fedora: xz; some: gz) and the decompressor supplied by the test | `real.compressed` |
-| R5 | A real `modules.dep`, `modules.alias`, `modules.symbols` from `/lib/modules/<release>/` | `real.index` |
+| R5 | A real `modules.dep`, `modules.alias`, `modules.symbols` from `/lib/modules/<release>/`, their `.bin` forms, `modules.builtin` and `modules.builtin.modinfo` | `real.index` |
 | R6 | A mismatch pair: the same module and two `Module.symvers` of different builds where the loader reports "disagrees about version of symbol"; the loader message (`dmesg`) | `real.versions` |
 | R7 | A kernel at v7.1 or later (no `__ksymtab_gpl`, `__kflagstab`) with a module built for it | `exports.kflags` |
 
@@ -92,8 +92,12 @@ None were downloaded; the tests build their modules in code. Each is a file the 
 | [ok] | `exports.kflags`: [parse] v7.1 and later: the GPL-only bit from `__kflagstab` (`KSYM_FLAG_GPL_ONLY` = 1 << 0), one byte per entry; `_gpl` tables beside it ignored and reported (M3) | docs/facts-modules.md §5; export-internal.h, module.lds.S, main.c v7.3 | `exports::exports_kflags` |
 | [ok] | `exports.hostile`: [parse] Relocations, symbols, strings and tables that disagree are typed errors (other relocation types, `SHT_REL`, two entries for a place, indexes and targets out of range, long or unterminated names, ambiguous shapes); truncations and byte and section mutations never panic and finish (M3) | AGENTS.md invariants; gABI §4.symtab, §4.reloc | `exports::exports_relocations`, `exports::exports_symbols`, `exports::exports_tables`, `exports::exports_hostile` |
 | [open] | `exports.real`: [real input] The exports of a real `.ko` equal the `Module.symvers` lines of its build, name, CRC, GPL flag and namespace (R1, R2) (M4) | docs/facts-modules.md §5, §7 | `blocked::exports_real` |
-| [open] | `index.bin`: [blocked] `modules.dep.bin`, `modules.alias.bin`, `modules.symbols.bin`: magic `0xB007F457`, major version 2, then a trie documented only in kmod's source comments; kmod calls the format unstable (M5) | docs/sources.md "Not read"; libkmod-index.c v34.4 | `blocked::index_bin` |
-| [open] | `modinfo.builtin`: [parse] `modules.builtin.modinfo`: the same `tag=value` strings with a `name.` prefix (`__MODULE_INFO_PREFIX`), for built-in drivers (M5) | docs/facts-modules.md §2; moduleparam.h v6.12 | `blocked::modinfo_builtin` |
+| [ok] | `index.bin`: [parse] `modules.*.bin`: magic, major version 2 (any minor), the root word, prefix, child and value parts of a node, and the exact-key lookup with the values in stored order (M5) | docs/facts-modules.md §12; libkmod-index.c, depmod.c v34.4 | `index_bin::index_bin` |
+| [ok] | `index.wild`: [parse] The wildcard lookup: stored keys as `fnmatch` patterns from their first `*`, `?` or `[`, every match returned in priority order; `normalize_alias` spells a query as `depmod` spells a key (M5) | docs/facts-modules.md §12; POSIX.1-2024 XCU §2.14 | `index_bin::index_wild` |
+| [ok] | `index.bin-hostile`: [parse] Offsets, child ranges, strings and counts are checked; node visits, pattern length (hence depth) and work are capped, so cycles and shared subtrees end in an error; truncations and mutations never panic (M5) | AGENTS.md invariants | `index_bin::index_bin_hostile`, `index_bin::index_bin_cycles` |
+| [ok] | `modinfo.builtin`: [parse] `modules.builtin.modinfo`: `module.tag=value` strings split at the first `.` and `=`, one module's strings read as a `ModInfo`, strings lacking a part counted (M5) | docs/facts-modules.md §11; Makefile.vmlinux_o v6.12, libkmod-builtin.c v34.4 | `builtin::modinfo_builtin` |
+| [ok] | `builtin.list`: [parse] `modules.builtin` paths, a line not starting with a letter refused with its number, and the module name of a path (M5) | docs/facts-modules.md §11; depmod.c `output_builtin_bin` v34.4 | `builtin::builtin_list` |
+| [ok] | `builtin.hostile`: [parse] More than 2^20 strings is refused; truncations and mutations never panic (M5) | AGENTS.md invariants | `builtin::builtin_hostile` |
 | [open] | `real.modinfo`: [real input] A distribution `.ko` read field for field against `modinfo(8)` (R1) (M4) | inputs R1 | `blocked::real_modinfo` |
 | [open] | `real.versions`: [real input] A real module's `__versions` explained against its `Module.symvers`, and against a mismatching one where the loader's own message is the ground truth (R1, R6) (M4) | inputs R1, R6 | `blocked::real_versions` |
 | [open] | `real.sig`: [real input] A real signed module's trailer reads, and its signed length is what `sign-file` hashed (R3) (M4) | inputs R3 | `blocked::real_sig` |
@@ -130,6 +134,17 @@ caught at once. One survived (the addend of an absolute value symbol was dropped
 assembled by `rustc`'s LLVM and merged by `rust-lld -r` with a linker script like `module.lds.S` (PREL32 and absolute
 entries, literal and `__crc_` CRCs): the reader gave the expected names, namespaces, CRCs and GPL flags. That is not a real
 `.ko`; `exports.real` stays open.
+
+The `modules.builtin` and `.bin` rows were checked the same way on 2026-12-13: 60 mutations, each caught by a failing test,
+three of them in the string splitter `modinfo.parse` now shares with `modinfo.builtin`.
+
+| Row | Mutations (each caught) |
+|---|---|
+| `modinfo.builtin` | empty module name accepted; split at the last dot; module matched by prefix; names not deduplicated; wrong counter; unterminated tail not flagged; NUL runs not skipped |
+| `builtin.list`, `builtin.hostile` | blank line kept; non-letter line accepted; line number off by one; dash kept; name cut at the last dot; directory kept; string cap removed |
+| `index.bin` | other magic; newer major accepted; minor version wrong; flag bits swapped; child word little-endian; only the first value; priority byte order; prefix not compared; values of a partial match returned |
+| `index.wild` | `?` or `[` not a wildcard; exact key dropped; results unsorted; literal ahead of a wildcard not compared; wildcard key byte reported twice; no `*` backtracking; `?` literal; no backslash escape; `!` or `^` not negating; leading `]` closes; range end ignored; unclosed `[` not literal; trailing `*` needs a byte; class syntax accepted; `normalize_alias`: dash replaced in brackets, stray `]` or `[` accepted, cap off by one |
+| `index.bin-hostile` | offset into the header or past the end accepted; reversed child range or child byte 128 accepted; prefix, value, match, `get` key or `search` key cap removed; pattern length, node or work cap removed; matching steps not charged; pattern subtree not walked or not rewound |
 
 ## What `vmlinuxkit` should be told
 

@@ -1,10 +1,12 @@
 # kmodkit
 
 Read-only, sans-I/O reader for Linux loadable kernel modules (`.ko`): the ELF module file, `.modinfo`, the modversions CRC
-tables, the exported symbols, the signature trailer, compressed-module identification, `Module.symvers`, the `depmod` text files, and the comparison
+tables, the exported symbols, the signature trailer, compressed-module identification, `Module.symvers`, the `depmod` text and
+binary index files, what a kernel build records about built-in modules, and the comparison
 that explains a loader's "disagrees about version of symbol". No dependencies, no `unsafe`, no I/O.
 
-Status: M0 to M2, and the export tables of M3 (checked on synthetic modules, not yet on a real `.ko`). Not published.
+Status: M0 to M2, the export tables of M3, and the binary indexes and built-in module files of M5. All checked on synthetic
+files only, not yet on a real `.ko`.
 
 ## Use
 
@@ -39,6 +41,26 @@ for e in &Module::parse(&ko)?.exports()?.entries {
 
 Each export has its name, namespace, CRC, GPL flag and value (a section and offset: a `.ko` has no addresses). x86-64 and
 arm64 only; another machine that exports anything is `Error::Unsupported`.
+
+Looking an alias up in `modules.alias.bin`, as `modprobe` would, and reading a built-in driver's `modinfo`:
+
+```rust
+use kmodkit::BuiltinModinfo;
+use kmodkit::index_bin::{Index, normalize_alias};
+
+let bytes = std::fs::read("modules.alias.bin")?;
+let key = normalize_alias("pci:v00008086d000015B8sv00000000sd00000000bc02sc00i00")?;
+for v in Index::parse(&bytes)?.search(key.as_bytes())? {
+    println!("{}", String::from_utf8_lossy(v.value));
+}
+let builtin = std::fs::read("modules.builtin.modinfo")?;
+if let Some(info) = BuiltinModinfo::parse(&builtin)?.module("ext4") {
+    println!("{:?}", info.license());
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+`Index::get` is the exact lookup, for `modules.dep.bin` and `modules.builtin.bin`. The binary format is one kmod may change.
 
 ## Command
 
