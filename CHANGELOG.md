@@ -7,6 +7,8 @@
 - M1 and M2 (2026-12-05): `Module::parse` (ET_REL ELF, signature trailer split, `.modinfo`, `__versions`, extended versions),
   `ModInfo`, `Versions` and `parse_extended`, `sig::find`, `Compression::sniff` and the `Decompressor` seam, `Symvers`,
   `crc::explain` and `crc::same_magic`, `index::{parse_dep, parse_alias, parse_symbols}`. Exports of a `.ko` are not built.
+- M5, in part (2026-12-13): `index_bin` (`modules.*.bin`: exact and wildcard lookup, `normalize_alias`), `builtin`
+  (`BuiltinModinfo`, `parse_builtin`, `module_name`).
 - `kmodkit` command (`info`, `explain`), hand-rolled arguments, read-only, 256 MiB file cap.
 - crates.io preparation: `repository`, keywords, categories, an `include` allow-list, `release.yml`, `docs/publishing.md`.
 - Nothing is published; `publish = false`.

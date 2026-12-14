@@ -26,14 +26,6 @@ fn exports_kflags() {}
 fn exports_real() {}
 
 #[test]
-#[ignore = "row index.bin: [blocked] the .bin trie is documented only in kmod's source comments and called unstable"]
-fn index_bin() {}
-
-#[test]
-#[ignore = "row modinfo.builtin: [parse] modules.builtin.modinfo with `name.tag=value` strings; not built yet"]
-fn modinfo_builtin() {}
-
-#[test]
 #[ignore = "row real.modinfo: [real input] a distribution .ko read field for field against modinfo(8) (R1)"]
 fn real_modinfo() {}
 

@@ -14,6 +14,20 @@ pub struct Entry<'a> {
     pub value: &'a [u8],
 }
 
+/// Takes the next string off `rest`, skipping the NULs ahead of it; the flag says whether a NUL ended it.
+pub(crate) fn next_string<'a>(rest: &mut &'a [u8]) -> Option<(&'a [u8], bool)> {
+    while let [0, tail @ ..] = *rest {
+        *rest = tail;
+    }
+    if rest.is_empty() {
+        return None;
+    }
+    let end = rest.iter().position(|&b| b == 0);
+    let (s, next) = rest.split_at(end.unwrap_or(rest.len()));
+    *rest = next;
+    Some((s, end.is_some()))
+}
+
 /// The parsed `.modinfo` section.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModInfo<'a> {
@@ -36,20 +50,8 @@ impl<'a> ModInfo<'a> {
         let mut without_equals = 0;
         let mut unterminated_tail = false;
         let mut rest = section;
-        loop {
-            while let [0, tail @ ..] = rest {
-                rest = tail;
-            }
-            if rest.is_empty() {
-                break;
-            }
-            let end = rest.iter().position(|&b| b == 0);
-            let (s, next) = if let Some(n) = end {
-                (&rest[..n], &rest[n..])
-            } else {
-                unterminated_tail = true;
-                (rest, &rest[rest.len()..])
-            };
+        while let Some((s, terminated)) = next_string(&mut rest) {
+            unterminated_tail = !terminated;
             match s.iter().position(|&b| b == b'=') {
                 Some(eq) => {
                     if entries.len() >= MAX_ENTRIES {
@@ -62,13 +64,21 @@ impl<'a> ModInfo<'a> {
                 }
                 None => without_equals += 1,
             }
-            rest = next;
         }
         Ok(Self {
             entries,
             without_equals,
             unterminated_tail,
         })
+    }
+
+    /// The strings another reader has already split.
+    pub(crate) fn from_entries(entries: Vec<Entry<'a>>) -> Self {
+        Self {
+            entries,
+            without_equals: 0,
+            unterminated_tail: false,
+        }
     }
 
     /// Every entry in file order.
