@@ -145,6 +145,7 @@ three of them in the string splitter `modinfo.parse` now shares with `modinfo.bu
 | `index.bin` | other magic; newer major accepted; minor version wrong; flag bits swapped; child word little-endian; only the first value; priority byte order; prefix not compared; values of a partial match returned |
 | `index.wild` | `?` or `[` not a wildcard; exact key dropped; results unsorted; literal ahead of a wildcard not compared; wildcard key byte reported twice; no `*` backtracking; `?` literal; no backslash escape; `!` or `^` not negating; leading `]` closes; range end ignored; unclosed `[` not literal; trailing `*` needs a byte; class syntax accepted; `normalize_alias`: dash replaced in brackets, stray `]` or `[` accepted, cap off by one |
 | `index.bin-hostile` | offset into the header or past the end accepted; reversed child range or child byte 128 accepted; prefix, value, match, `get` key or `search` key cap removed; pattern length, node or work cap removed; matching steps not charged; pattern subtree not walked or not rewound |
+| review fixes 2 (2026-12-16) | equal priorities not reversed; wildcard key byte not followed as an edge; a value reached twice kept twice; children visited high byte first; string-scan work cap removed |
 | review fixes (2026-12-13) | repeated import not shadowed; `SHF_ALLOC` ignored; extended table ignored by `imports`; alias split at the first space; `parse_symbols` line number counts aliases only; v4.19 or v5.4 `Module.symvers` order refused |
 
 ## What `vmlinuxkit` should be told

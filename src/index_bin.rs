@@ -43,7 +43,7 @@ pub const MAX_WORK: usize = 1 << 26;
 /// One value stored under a key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Value<'a> {
-    /// Lower comes first; `depmod` uses the module's position in its load order.
+    /// Lower comes first; `depmod` writes the module's index in its directory scan (always 0 for built-in aliases).
     pub priority: u32,
     /// A module name, a `modules.dep` line, or empty, depending on the index.
     pub value: &'a [u8],
@@ -237,8 +237,9 @@ impl<'a> Index<'a> {
     }
 
     /// The values of every stored key that matches `key` when the stored key is read as a shell pattern (POSIX XCU
-    /// 2.14, no `fnmatch` flags: `/` and `.` are ordinary). `key` itself is literal. The result is sorted by priority,
-    /// equal priorities in the order the walk met them.
+    /// 2.14, no `fnmatch` flags: `/` and `.` are ordinary). `key` itself is literal. The result is sorted by priority; as in kmod,
+    /// equal priorities come out last found first (a node's children, lowest byte first, are searched before its own
+    /// values).
     ///
     /// # Errors
     ///
@@ -279,22 +280,27 @@ impl<'a> Index<'a> {
                 self.collect(&node, &mut out, budget)?;
                 break;
             };
-            // A wildcard byte in the key: that subtree was just searched as patterns.
-            let next = node.child(byte).filter(|_| !WILD.contains(&byte));
-            let Some(word) = next else {
+            // A wildcard byte in the key is also an ordinary edge, as in kmod, though its subtree was just searched.
+            let Some(word) = node.child(byte) else {
                 break;
             };
             rest = tail;
             budget.node()?;
             node = self.node(word, budget)?;
         }
+        // A value reached twice (a wildcard byte in the key) is reported once.
+        let mut seen = std::collections::HashSet::new();
+        out.retain(|v| seen.insert((v.value.as_ptr() as usize, v.value.len())));
+        // kmod puts each value before the stored ones of equal priority: ties come out in reverse order.
+        out.reverse();
         out.sort_by_key(|v| v.priority);
         Ok(out)
     }
 
     /// Every key at and below `top`: `pattern` is the part of its key from the first wildcard on, matched against
-    /// `tail`. Depth first with an explicit stack; the pattern grows by a byte or more per level, so [`MAX_KEY`] bounds
-    /// the depth, and the budget bounds the number of nodes.
+    /// `tail`. Depth first with an explicit stack, children (lowest byte first) before the node's own values, as kmod
+    /// finds them; the pattern grows by a byte or more per level, so [`MAX_KEY`] bounds the depth, and the budget bounds
+    /// the number of nodes.
     fn patterns(
         &self,
         top: Node<'a>,
@@ -303,30 +309,44 @@ impl<'a> Index<'a> {
         out: &mut Vec<Value<'a>>,
         budget: &mut Budget,
     ) -> Result<()> {
-        // Node word, length of the parent's pattern, byte of the edge.
-        let mut stack: Vec<(u32, usize, u8)> = Vec::new();
+        enum Frame<'a> {
+            /// A child to enter: its node word, the parent's pattern length and the byte of the edge.
+            Visit(u32, usize, u8),
+            /// A node whose children are done: its values are next, against its own pattern of this length.
+            Emit(Node<'a>, usize),
+        }
+        let mut stack: Vec<Frame<'a>> = Vec::new();
         let mut node = top;
         loop {
             if pattern.len() > MAX_KEY {
                 return Err(Error::TooLarge("index pattern"));
             }
-            if node.values > 0 && matches(&pattern, tail, budget)? {
-                self.collect(&node, out, budget)?;
-            }
+            stack.push(Frame::Emit(node, pattern.len()));
             // Pushed high to low so the lowest byte is visited first. No key holds a NUL, so byte 0 is never followed.
             for byte in (1..CHILD_LIMIT).rev() {
                 if let Some(word) = node.child(byte) {
                     budget.node()?;
-                    stack.push((word, pattern.len(), byte));
+                    stack.push(Frame::Visit(word, pattern.len(), byte));
                 }
             }
-            let Some((word, base, byte)) = stack.pop() else {
-                return Ok(());
-            };
-            node = self.node(word, budget)?;
-            pattern.truncate(base);
-            pattern.push(byte);
-            pattern.extend_from_slice(node.prefix);
+            loop {
+                match stack.pop() {
+                    None => return Ok(()),
+                    Some(Frame::Emit(done, len)) => {
+                        pattern.truncate(len);
+                        if done.values > 0 && matches(&pattern, tail, budget)? {
+                            self.collect(&done, out, budget)?;
+                        }
+                    }
+                    Some(Frame::Visit(word, base, byte)) => {
+                        node = self.node(word, budget)?;
+                        pattern.truncate(base);
+                        pattern.push(byte);
+                        pattern.extend_from_slice(node.prefix);
+                        break;
+                    }
+                }
+            }
         }
     }
 }
@@ -418,7 +438,8 @@ fn bracket(pattern: &[u8], p: usize, c: u8, budget: &mut Budget) -> Result<Optio
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] for a `]` without a `[` or a `[` without a `]`, [`Error::TooLarge`] from [`MAX_KEY`] bytes up.
+/// [`Error::Invalid`] for a `]` without a `[` or a `[` without a `]`, [`Error::TooLarge`] from [`MAX_KEY`] bytes up (kmod
+/// instead cuts the alias at 4095 bytes and carries on).
 pub fn normalize_alias(alias: &str) -> Result<String> {
     if alias.len() >= MAX_KEY {
         return Err(Error::TooLarge("alias"));

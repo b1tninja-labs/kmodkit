@@ -104,7 +104,8 @@ impl<'a> BuiltinModinfo<'a> {
 ///
 /// # Errors
 ///
-/// [`Error::BadLine`] for a line that does not start with an ASCII letter, which is what `depmod` refuses.
+/// [`Error::BadLine`] for a line that does not start with an ASCII letter. `depmod` logs such a line and goes on; this
+/// reader refuses the file so that the caller notices.
 pub fn parse_builtin(text: &str) -> Result<Vec<&str>> {
     let mut out = Vec::new();
     for (i, line) in text.lines().enumerate() {

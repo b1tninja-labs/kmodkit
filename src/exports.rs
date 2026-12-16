@@ -16,6 +16,9 @@ use crate::symtab::{Place, Rela, SymTab, relocations};
 
 /// The most exports read from one module; the crate's cap.
 pub const MAX_EXPORTS: usize = 1 << 20;
+/// The most bytes read while scanning for string ends, over one module: a hostile table can point millions of
+/// relocations at one long string.
+pub const MAX_STRING_WORK: usize = 1 << 27;
 /// The longest symbol or namespace name accepted, in bytes; the crate's cap.
 pub const MAX_NAME: usize = 4096;
 
@@ -172,6 +175,8 @@ struct Reader<'e, 'a> {
     machine: &'static Machine,
     /// Which sections are `__ksymtab_strings`.
     strings: Vec<bool>,
+    /// Bytes scanned so far by [`Reader::string`].
+    work: std::cell::Cell<usize>,
 }
 
 impl<'a> Reader<'_, 'a> {
@@ -221,7 +226,16 @@ impl<'a> Reader<'_, 'a> {
             .and_then(|o| bytes.get(o..))
             .ok_or(Error::Invalid("string outside __ksymtab_strings"))?;
         let window = &rest[..rest.len().min(MAX_NAME + 1)];
-        match window.iter().position(|&b| b == 0) {
+        let end = window.iter().position(|&b| b == 0);
+        let work = self
+            .work
+            .get()
+            .saturating_add(end.map_or(window.len(), |e| e + 1));
+        if work > MAX_STRING_WORK {
+            return Err(Error::TooLarge("export string work"));
+        }
+        self.work.set(work);
+        match end {
             Some(end) => Ok(&window[..end]),
             None if window.len() > MAX_NAME => Err(Error::TooLarge("export name")),
             None => Err(Error::Invalid("unterminated export name")),
@@ -435,6 +449,7 @@ pub fn read<'a>(elf: &Elf<'a>) -> Result<Exports<'a>> {
                     .iter()
                     .map(|h| elf.name_is(h, b"__ksymtab_strings"))
                     .collect(),
+                work: std::cell::Cell::new(0),
             }),
         };
         let (layout, mut entries) = reader.table(index, bytes, gpl_only)?;

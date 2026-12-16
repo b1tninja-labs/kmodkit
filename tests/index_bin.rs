@@ -424,3 +424,29 @@ fn index_bin_cycles() {
         Error::TooLarge("index lookup work")
     );
 }
+
+/// The first four orders and the `[` case were measured on kmod 34.4 (`depmod` and `modprobe -R`, 2026-12-16), the rest follow
+/// `add_value` in `libkmod-index.c`: ties of
+/// equal priority come out last found first, children before a node's own values, and a wildcard byte in the key is
+/// also followed as an ordinary edge.
+#[test]
+fn index_wild_order() {
+    let at_zero =
+        |pairs: &[(&str, &str)]| emit(&pairs.iter().map(|&(k, v)| (k, 0, v)).collect::<Vec<_>>());
+    let data = at_zero(&[("k*", "A"), ("k*z", "B"), ("*", "F")]);
+    assert_eq!(search(&data, "kz"), ["A", "B", "F"]);
+    let data = at_zero(&[("m*a", "C"), ("m*b", "D"), ("m*?", "E"), ("*", "F")]);
+    assert_eq!(search(&data, "ma"), ["C", "E", "F"]);
+    // Several values under one key, and priorities ahead of ties.
+    let data = emit(&[("fb-*x", 0, "p"), ("fb-*x", 0, "q"), ("fb-*x", 0, "r")]);
+    assert_eq!(search(&data, "fb-ax"), ["r", "q", "p"]);
+    let data = emit(&[("a*", 1, "late"), ("*", 0, "early"), ("a?", 1, "tie")]);
+    assert_eq!(search(&data, "ab"), ["early", "tie", "late"]);
+    // A key holding `[` reaches the stored key that holds it.
+    let data = at_zero(&[("x[ab]", "M1"), ("xy", "M2")]);
+    assert_eq!(search(&data, "x[ab]"), ["M1"]);
+    assert_eq!(search(&data, "xa"), ["M1"]);
+    // A value reached by two routes is reported once.
+    let data = at_zero(&[("k*", "A")]);
+    assert_eq!(search(&data, "k*"), ["A"]);
+}

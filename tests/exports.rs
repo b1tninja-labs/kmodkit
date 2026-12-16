@@ -618,3 +618,35 @@ fn mutate_everything() {
 fn exports_hostile() {
     within(120, mutate_everything);
 }
+
+/// Hundreds of thousands of relocations aimed at one long string are refused by a work cap, not scanned one by one.
+#[test]
+fn exports_string_work_cap() {
+    let f = ALL[0];
+    let entries = 40_000;
+    let mut o = Obj {
+        machine: 62,
+        secs: vec![
+            ("__ksymtab", vec![0; 12 * entries]),
+            ("__ksymtab_strings", [vec![b'a'; 4000], vec![0]].concat()),
+        ],
+        relas: vec![("__ksymtab", Vec::new())],
+        syms: Vec::new(),
+    };
+    let strings = o.sym("", 3, Shn::Sec("__ksymtab_strings"), 0);
+    for i in 0..entries as u64 {
+        for field in 0..3 {
+            o.rela("__ksymtab").push(Rela {
+                offset: 12 * i + 4 * field,
+                sym: strings,
+                kind: 2,
+                addend: 0,
+            });
+        }
+    }
+    let file = o.file(f);
+    assert_eq!(
+        read(&file).unwrap_err(),
+        Error::TooLarge("export string work")
+    );
+}

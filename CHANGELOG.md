@@ -15,5 +15,9 @@
 - Review fixes (2026-12-13): `explain` compares the extended version table when present (`Module::imports`); version
   sections need `SHF_ALLOC`; v4.19 and v5.4 `Module.symvers` orders; alias patterns with spaces; hostile name tables and
   repeated imports no longer cost quadratic time.
+- Review of the export and index readers (2026-12-16): `Index::search` orders results as kmod does (ties last found first,
+  children before a node's own values) and follows a wildcard byte of the key as an edge; a work cap on export string
+  scans. Left as they are: a short `__kcrctab` at v5.19 and `_unused` tables refuse the module; `parse_builtin` and
+  corrupt trie offsets refuse where kmod skips; `normalize_alias` refuses 4096 bytes where kmod truncates.
 - `kmodkit` command (`info`, `explain`), hand-rolled arguments, read-only, 256 MiB file cap.
 - crates.io preparation: `repository`, keywords, categories, an `include` allow-list, `release.yml`, `docs/publishing.md`.
