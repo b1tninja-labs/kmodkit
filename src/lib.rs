@@ -8,8 +8,8 @@
 //! relocation types from the x86-64 and `AArch64` psABIs cited there; `docs/facts-modules.md` states each fact once.
 //!
 //! [`Module::exports`] reads the export tables of an x86-64 or `AArch64` module (name, namespace, CRC, GPL flag and
-//! where the value is). It has been checked against synthetic modules, not yet against a real `.ko` (`ROADMAP.md`, row
-//! `exports.real`).
+//! where the value is). It has been checked against synthetic modules and against the 924 modules of a 6.6 x86-64
+//! kernel (`docs/real-exports.md`); [`Module::this_module_name`] reads the module's own name.
 
 pub mod builtin;
 mod bytes;
