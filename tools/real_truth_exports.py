@@ -3,7 +3,7 @@
 
 Usage (run where kmod and binutils live, e.g. inside WSL; read-only on the module tree):
 
-    python3 tools/real_truth.py KERNEL_DIR OUT_DIR
+    python3 tools/real_truth_exports.py KERNEL_DIR OUT_DIR
 
 Writes OUT_DIR/truth.tsv and OUT_DIR/summary.txt. OUT_DIR must be outside the repository; no module bytes are copied.
 

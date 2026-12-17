@@ -1,6 +1,6 @@
 //! Rows `exports.real` and `this-module.name` against real modules, and the synthetic check of the name accessor.
 //!
-//! The real tests are `#[ignore]`d: they need a kernel's modules and the truth `tools/real_truth.py` wrote from kmod and
+//! The real tests are `#[ignore]`d: they need a kernel's modules and the truth `tools/real_truth_exports.py` wrote from kmod and
 //! binutils, both outside the repository.
 //!
 //!     KMODKIT_REAL_KERNEL_DIR=/lib/modules/<release>/kernel KMODKIT_REAL_TRUTH=<dir with truth.tsv> \
@@ -119,7 +119,7 @@ fn same_name(a: &str, b: &str) -> bool {
 }
 
 #[test]
-#[ignore = "needs KMODKIT_REAL_KERNEL_DIR and KMODKIT_REAL_TRUTH (tools/real_truth.py)"]
+#[ignore = "needs KMODKIT_REAL_KERNEL_DIR and KMODKIT_REAL_TRUTH (tools/real_truth_exports.py)"]
 fn exports_and_name_real() {
     let kdir =
         PathBuf::from(std::env::var("KMODKIT_REAL_KERNEL_DIR").expect("KMODKIT_REAL_KERNEL_DIR"));

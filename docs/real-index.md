@@ -1,6 +1,6 @@
 # Real-file validation of the depmod indexes (input R5)
 
-Measured 2026-12-16. Nothing from the real system is in this repository: `tools/real_truth.py` writes the ground truth to a
+Measured 2026-12-16. Nothing from the real system is in this repository: `tools/real_truth_index.py` writes the ground truth to a
 directory the caller names, and `tests/real_index.rs` reads it (all five tests are `#[ignore]`).
 
 ## Input
@@ -92,7 +92,7 @@ at this kernel). The WSL kernel has no module signing and no compression, so the
 
 ## Reproducing
 
-    wsl -e python3 tools/real_truth.py /lib/modules/<release> /tmp/truth     # run inside the distribution
+    wsl -e python3 tools/real_truth_index.py /lib/modules/<release> /tmp/truth     # run inside the distribution
     KMODKIT_REAL_KERNEL_DIR=<the /lib/modules/<release> directory, as the test host sees it>
     KMODKIT_REAL_TRUTH=<the truth directory>
     cargo test --test real_index -- --ignored --nocapture

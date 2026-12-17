@@ -5,8 +5,8 @@ tables, the exported symbols, the signature trailer, compressed-module identific
 binary index files, what a kernel build records about built-in modules, and the comparison
 that explains a loader's "disagrees about version of symbol". No dependencies, no `unsafe`, no I/O.
 
-Status: M0 to M2, the export tables of M3, and the binary indexes and built-in module files of M5. All checked on synthetic
-files only, not yet on a real `.ko`.
+Status: M0 to M2, the export tables of M3, and the binary indexes and built-in module files of M5. Checked on synthetic files
+and on one real 6.6 x86-64 kernel (924 modules, unsigned); not yet on a signed, compressed or arm64 module.
 
 ## Use
 

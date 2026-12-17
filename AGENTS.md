@@ -10,7 +10,7 @@ cite). The project is not registered in `PORTFOLIO.md` or `projecthub`; the coor
 As of 2026-12-05 the research (M0) and M1 and M2 are done: the module file, `.modinfo`, `__versions` and the extended pair,
 the signature trailer, compressed-module identification, `Module.symvers`, the CRC explanation and the depmod text files (22
 `[ok]` rows, each checked by mutation). Exports of a `.ko` (x86-64, arm64), the binary depmod indexes and the built-in module files
-followed on 2026-12-13. Nothing has been run on a real `.ko` (ROADMAP, `*.real` rows).
+followed on 2026-12-13. On 2026-12-16 they were checked against 924 real 6.6 x86-64 modules (ROADMAP, "Real-module runs"); signed, compressed and arm64 modules are still unseen.
 
 ## Commands
 

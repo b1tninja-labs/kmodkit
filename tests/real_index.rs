@@ -1,7 +1,7 @@
 //! Row `real.index` (input R5): the readers against the files a real `depmod` wrote, and the answers of kmod itself.
 //!
 //! Needs `KMODKIT_REAL_KERNEL_DIR` (a `/lib/modules/<release>` directory) and `KMODKIT_REAL_TRUTH` (the directory
-//! `tools/real_truth.py` wrote). Both stay outside the repository. Run with
+//! `tools/real_truth_index.py` wrote). Both stay outside the repository. Run with
 //! `cargo test --test real_index -- --ignored --nocapture`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,7 +36,7 @@ fn truth(name: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Undoes the escaping of `tools/real_truth.py` (`\\`, `\n`, `\t`).
+/// Undoes the escaping of `tools/real_truth_index.py` (`\\`, `\n`, `\t`).
 fn unescape(s: &str) -> String {
     let mut out = String::new();
     let mut it = s.chars();

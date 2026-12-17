@@ -85,24 +85,24 @@ None were downloaded; the tests build their modules in code. Each is a file the 
 | [ok] | `index.dep`: [parse] `modules.dep` text: `path:` then ` dep` per dependency; blank lines skipped; a line without `:` or with an empty path refused with its number (M2) | docs/facts-modules.md §9; depmod.c `output_deps` v34.4 | `index::index_dep` |
 | [ok] | `index.alias`: [parse] `modules.alias` text: `alias <pattern> <module>`, `#` comments skipped, anything else refused with its number (M2) | docs/facts-modules.md §9; depmod.c `output_aliases` v34.4 | `index::index_alias` |
 | [ok] | `index.symbols`: [parse] `modules.symbols` text: `alias symbol:<name> <module>`; a pattern without the prefix refused (M2) | docs/facts-modules.md §9; depmod.c `output_symbols` v34.4 | `index::index_symbols` |
-| [open] | `this-module.name`: [real input] The module name at `3 * word` bytes into `.gnu.linkonce.this_module` (state, then a two-word `list_head`, then `name[64 - word]`). The offsets are derived from the struct, not from a compiled object; a real `.ko` confirms them (R2) (M3) | docs/facts-modules.md §3; module.h `struct module` v6.12 | `blocked::this_module_name` |
+| [ok] | `this-module.name`: [real input] The module name at `3 * word` bytes into `.gnu.linkonce.this_module` (state, then a two-word `list_head`, then `name[64 - word]`), `Module::this_module_name`. Read on all 924 real modules of a 6.6.87.2 x86-64 kernel and equal to `modinfo -F name`; the 32-bit word of 4 is derived only, not seen on a real file (R2, partly) (M3) | docs/facts-modules.md §3; docs/real-exports.md | `real_exports::this_module_name_synthetic`, ignored `real_exports::exports_and_name_real` |
 | [ok] | `exports.names`: [parse] Names, namespaces, GPL flag (from the table) and values of a `.ko`'s `__ksymtab` and `__ksymtab_gpl`, each field through its `SHT_RELA` entry and symbol, PREL32 and absolute, 2 and 3 fields, x86-64 and arm64 (both byte orders); other machines `Unsupported` (M3) | docs/facts-modules.md §5; vmlinuxkit facts-kallsyms §2.2; psABI AMD64 §4.4.1; AAELF64 §5.7.5 | `exports::exports_names` |
 | [ok] | `exports.crc`: [parse] The literal CRC words of `__kcrctab` and `__kcrctab_gpl` (v5.19 on) paired with the entries by index, in the file's byte order; a table of the wrong size is refused (M3) | docs/facts-modules.md §5 | `exports::exports_crc` |
 | [ok] | `exports.legacy-crc`: [parse] Before v5.19 the word is a 32-bit `S + A` relocation against the absolute symbol `__crc_<sym>`; a weak undefined one gives no CRC (M3) | docs/facts-modules.md §5; vmlinuxkit facts-kallsyms §2.4; gABI §4.symtab | `exports::exports_legacy_crc` |
 | [ok] | `exports.kflags`: [parse] v7.1 and later: the GPL-only bit from `__kflagstab` (`KSYM_FLAG_GPL_ONLY` = 1 << 0), one byte per entry; `_gpl` tables beside it ignored and reported (M3) | docs/facts-modules.md §5; export-internal.h, module.lds.S, main.c v7.3 | `exports::exports_kflags` |
 | [ok] | `exports.hostile`: [parse] Relocations, symbols, strings and tables that disagree are typed errors (other relocation types, `SHT_REL`, two entries for a place, indexes and targets out of range, long or unterminated names, ambiguous shapes); truncations and byte and section mutations never panic and finish (M3) | AGENTS.md invariants; gABI §4.symtab, §4.reloc | `exports::exports_relocations`, `exports::exports_symbols`, `exports::exports_tables`, `exports::exports_hostile` |
-| [open] | `exports.real`: [real input] The exports of a real `.ko` equal the `Module.symvers` lines of its build, name, CRC, GPL flag and namespace (R1, R2) (M4) | docs/facts-modules.md §5, §7 | `blocked::exports_real` |
+| [open] | `exports.real`: [real input] The exports of a real `.ko` equal the `Module.symvers` lines of its build, name, CRC, GPL flag and namespace (R1, R2) (M4). Part done: 924 real 6.6.87.2 x86-64 modules, 6451 exports, names, namespaces (153), CRCs and GPL flags equal kmod 34.4 and binutils, 0 differences (no `Module.symvers` exists for that kernel; `modprobe --show-exports` gives CRC 0 there). Open: arm64, a `Module.symvers`, v7.1, export `value`s | docs/facts-modules.md §5, §7; docs/real-exports.md | ignored `real_exports::exports_and_name_real`; `blocked::exports_real` |
 | [ok] | `index.bin`: [parse] `modules.*.bin`: magic, major version 2 (any minor), the root word, prefix, child and value parts of a node, and the exact-key lookup with the values in stored order (M5) | docs/facts-modules.md §12; libkmod-index.c, depmod.c v34.4 | `index_bin::index_bin` |
 | [ok] | `index.wild`: [parse] The wildcard lookup: stored keys as `fnmatch` patterns from their first `*`, `?` or `[`, every match returned in priority order; `normalize_alias` spells a query as `depmod` spells a key (M5) | docs/facts-modules.md §12; POSIX.1-2024 XCU §2.14 | `index_bin::index_wild` |
 | [ok] | `index.bin-hostile`: [parse] Offsets, child ranges, strings and counts are checked; node visits, pattern length (hence depth) and work are capped, so cycles and shared subtrees end in an error; truncations and mutations never panic (M5) | AGENTS.md invariants | `index_bin::index_bin_hostile`, `index_bin::index_bin_cycles` |
 | [ok] | `modinfo.builtin`: [parse] `modules.builtin.modinfo`: `module.tag=value` strings split at the first `.` and `=`, one module's strings read as a `ModInfo`, strings lacking a part counted (M5) | docs/facts-modules.md §11; Makefile.vmlinux_o v6.12, libkmod-builtin.c v34.4 | `builtin::modinfo_builtin` |
 | [ok] | `builtin.list`: [parse] `modules.builtin` paths, a line not starting with a letter refused with its number, and the module name of a path (M5) | docs/facts-modules.md §11; depmod.c `output_builtin_bin` v34.4 | `builtin::builtin_list` |
 | [ok] | `builtin.hostile`: [parse] More than 2^20 strings is refused; truncations and mutations never panic (M5) | AGENTS.md invariants | `builtin::builtin_hostile` |
-| [open] | `real.modinfo`: [real input] A distribution `.ko` read field for field against `modinfo(8)` (R1) (M4) | inputs R1 | `blocked::real_modinfo` |
-| [open] | `real.versions`: [real input] A real module's `__versions` explained against its `Module.symvers`, and against a mismatching one where the loader's own message is the ground truth (R1, R6) (M4) | inputs R1, R6 | `blocked::real_versions` |
+| [ok] | `real.modinfo`: [real input] A distribution `.ko` read field for field against `modinfo(8)`: 924 real 6.6.87.2 x86-64 unsigned modules, 22 348 `.modinfo` entries byte for byte, 0 differences (R1 without a `Module.symvers`; one kernel, one distribution) (M4) | inputs R1; docs/real-modinfo.md | ignored `real_modinfo::real_modinfo` |
+| [open] | `real.versions`: [real input] A real module's `__versions` explained against its `Module.symvers`, and against a mismatching one where the loader's own message is the ground truth (R1, R6) (M4). Part done: 59 324 imports equal `modprobe --dump-modversions`; `explain` against a table of the modules' own exports gives Match on 7 428 imports and flags a flipped CRC on 422 modules. Open: the 51 896 imports exported by vmlinux (no CRC source), a real build pair and the loader's message (R6) | inputs R1, R6; docs/real-modinfo.md | ignored `real_modinfo::real_modinfo`; `blocked::real_versions` |
 | [open] | `real.sig`: [real input] A real signed module's trailer reads, and its signed length is what `sign-file` hashed (R3) (M4) | inputs R3 | `blocked::real_sig` |
 | [open] | `real.compressed`: [real input] Real `.ko.xz`, `.ko.zst` and `.ko.gz` are sniffed and decompress, through a caller's decompressor, to the same ELF (R4) (M4) | inputs R4 | `blocked::real_compressed` |
-| [open] | `real.index`: [real input] A real `modules.dep`, `modules.alias`, `modules.symbols` parse with no refused line (R5) (M4) | inputs R5 | `blocked::real_index` |
+| [ok] | `real.index`: [real input] A real `modules.dep`, `modules.alias`, `modules.symbols`, their `.bin` forms, `modules.builtin` (+ `.bin`, `.alias.bin`) and `modules.builtin.modinfo` from one 6.6.87.2 kernel: 0 refused lines, 54 388 alias lookups, 12 135 symbol lookups and 435 built-in lookups equal libkmod's answers, order included. One kernel; no compressed paths, `updates`, `depmod.d` overrides or distribution other than Arch (R5) (M4) | inputs R5; docs/real-index.md | ignored `real_index::*` |
 
 ## Mutation record
 
@@ -133,7 +133,7 @@ caught at once. One survived (the addend of an absolute value symbol was dropped
 `exports_symbols` and it is caught now. The export emitter was also compared, outside the repository, with x86-64 objects
 assembled by `rustc`'s LLVM and merged by `rust-lld -r` with a linker script like `module.lds.S` (PREL32 and absolute
 entries, literal and `__crc_` CRCs): the reader gave the expected names, namespaces, CRCs and GPL flags. That is not a real
-`.ko`; `exports.real` stays open.
+`.ko`; `exports.real` stayed open until the real-module run below.
 
 The `modules.builtin` and `.bin` rows were checked the same way on 2026-12-13: 60 mutations, each caught by a failing test,
 three of them in the string splitter `modinfo.parse` now shares with `modinfo.builtin`.
@@ -155,3 +155,13 @@ Two facts it owns that this crate's source reading found are out of step with it
 `KSYMTAB_*` emission moved to modpost at v6.5; (2) from **v7.1** there is no `___ksymtab_gpl` / `___kcrctab_gpl` input section and a
 `___kflagstab+NAME` byte per symbol carries `KSYM_FLAG_GPL_ONLY` (`1 << 0`), so a v7.1 `vmlinux` has `__kflagstab` and no `_gpl`
 tables. Details and evidence: `docs/sources.md`, "Version boundaries found".
+
+## Real-module runs (2026-12-16)
+
+One kernel: Arch WSL2 6.6.87.2-microsoft-standard-WSL2, x86-64, 924 unsigned in-tree modules, kmod 34.4. Ground truth is
+kmod and binutils, not the kernel's loader. Each test is `#[ignore]`d and needs `KMODKIT_REAL_KERNEL_DIR` and
+`KMODKIT_REAL_TRUTH` (the directory its `tools/real_truth_*.py` wrote, outside the repository); `docs/real-*.md` say how.
+No kmodkit bug was found by any of the three runs. Weak spots they recorded: removing the final `reverse` in `Index::search`
+is not caught by the real files (real ties are between aliases of one module), only by `index_wild_order`; the `explain`
+mismatch is a table CRC flipped by the test, not a real build pair. Still without any real input: `real.sig` (R3), `real.compressed`
+(R4), arm64, ELF32, big-endian, v7.1 `__kflagstab` (R7), namespaces in a `Module.symvers`.

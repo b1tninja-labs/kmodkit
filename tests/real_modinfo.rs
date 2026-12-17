@@ -1,5 +1,5 @@
 //! Rows `real.modinfo` and `real.versions` (explain part): every module of a real kernel against ground truth that
-//! kmod and binutils wrote (`tools/real_truth.py`). Needs real files, so it is `#[ignore]`d:
+//! kmod and binutils wrote (`tools/real_truth_modinfo.py`). Needs real files, so it is `#[ignore]`d:
 //!
 //! ```text
 //! KMODKIT_REAL_KERNEL_DIR=<.../lib/modules/<release>/kernel> KMODKIT_REAL_TRUTH=<truth dir> \
@@ -106,7 +106,7 @@ fn kmod_parms(entries: &[(String, String)]) -> BTreeSet<String> {
 }
 
 #[test]
-#[ignore = "rows real.modinfo, real.versions: needs KMODKIT_REAL_KERNEL_DIR and KMODKIT_REAL_TRUTH (tools/real_truth.py)"]
+#[ignore = "rows real.modinfo, real.versions: needs KMODKIT_REAL_KERNEL_DIR and KMODKIT_REAL_TRUTH (tools/real_truth_modinfo.py)"]
 fn real_modinfo() {
     let dir = PathBuf::from(
         std::env::var("KMODKIT_REAL_KERNEL_DIR").expect("set KMODKIT_REAL_KERNEL_DIR"),

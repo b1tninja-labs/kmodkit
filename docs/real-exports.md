@@ -8,7 +8,7 @@ kernel file or tool output is in the repository.
 
 ## What was run
 
-- `tools/real_truth.py KERNEL_DIR OUT_DIR` (Python, standard library; run where kmod and binutils live) writes
+- `tools/real_truth_exports.py KERNEL_DIR OUT_DIR` (Python, standard library; run where kmod and binutils live) writes
   `OUT_DIR/truth.tsv` and `summary.txt` outside the repository.
 - `tests/real_exports.rs`, `#[ignore]`d, reads every module with `Module::parse`, `Module::this_module_name` and
   `Module::exports` and compares with the truth. Set `KMODKIT_REAL_KERNEL_DIR` and `KMODKIT_REAL_TRUTH`, then

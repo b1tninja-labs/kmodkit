@@ -14,7 +14,7 @@ What was measured, with what, and what it does and does not prove.
 
 ## How to repeat
 
-    python tools/real_truth.py --out <dir outside the repository>
+    python tools/real_truth_modinfo.py --out <dir outside the repository>
     KMODKIT_REAL_KERNEL_DIR=<modules dir> KMODKIT_REAL_TRUTH=<dir> cargo test --release --test real_modinfo -- --ignored --nocapture
 
 From Windows the modules directory is reachable as `\\wsl.localhost\<distro>\usr\lib\modules\<release>\kernel`

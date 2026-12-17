@@ -3,7 +3,7 @@
 
 Run on a Windows machine with WSL, from anywhere:
 
-    python tools/real_truth.py --out <directory outside the repository> [--distro archlinux] [--kernel <release>]
+    python tools/real_truth_modinfo.py --out <directory outside the repository> [--distro archlinux] [--kernel <release>]
 
 Standard library only. It never writes under /lib/modules and never uses sudo: everything is read through
 kmod (`modinfo -0`, `modprobe --dump-modversions`, `modprobe --show-exports`) and binutils (`readelf`) inside

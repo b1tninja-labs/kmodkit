@@ -3,7 +3,7 @@
 
 Run it inside the Linux system that owns the kernel directory (WSL for the Windows author):
 
-    python3 tools/real_truth.py /lib/modules/<release> <out-dir-outside-the-repo> [--cli-sample N]
+    python3 tools/real_truth_index.py /lib/modules/<release> <out-dir-outside-the-repo> [--cli-sample N]
 
 Nothing is written under the kernel directory. Lookups go through libkmod (the library `modprobe -R` calls,
 `kmod_module_new_from_lookup`) with an empty configuration, one scratch copy of each index so a lookup cannot
