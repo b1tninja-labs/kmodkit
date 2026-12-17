@@ -53,6 +53,32 @@ impl<'a> Module<'a> {
         exports::read(&self.elf)
     }
 
+    /// The module's name as the loader sees it: the `name` array of `struct module`, in `.gnu.linkonce.this_module`
+    /// (`docs/facts-modules.md` §3). The head of the struct is `state`, a two-word `list_head`, then the name of
+    /// `64 - word` bytes, so it starts `3 * word` bytes in, `word` being 8 for ELF64 and 4 for ELF32. `None` when the
+    /// module has no such section. The bytes up to the first NUL are returned; they are empty in an object `modpost`
+    /// has not finished.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Truncated`] when the section ends inside the name field; [`Error::Invalid`] when the field has no
+    /// NUL.
+    pub fn this_module_name(&self) -> Result<Option<&'a [u8]>> {
+        let Some(h) = self.elf.sections_named(b".gnu.linkonce.this_module").next() else {
+            return Ok(None);
+        };
+        let bytes = self.elf.section_bytes(h)?;
+        let word = self.elf.class.word();
+        let field = bytes
+            .get(3 * word..64)
+            .ok_or(Error::Truncated("name of struct module"))?;
+        let end = field
+            .iter()
+            .position(|&b| b == 0)
+            .ok_or(Error::Invalid("name of struct module has no NUL"))?;
+        Ok(Some(&field[..end]))
+    }
+
     /// The import CRCs a current kernel compares: the extended pairs when present (read from v6.14 on), else
     /// `__versions`. An older kernel reads [`Module::versions`] only. `None` when the module has neither.
     #[must_use]
