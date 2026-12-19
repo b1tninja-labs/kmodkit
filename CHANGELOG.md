@@ -19,6 +19,9 @@
   children before a node's own values) and follows a wildcard byte of the key as an edge; a work cap on export string
   scans. Left as they are: a short `__kcrctab` at v5.19 and `_unused` tables refuse the module; `parse_builtin` and
   corrupt trie offsets refuse where kmod skips; `normalize_alias` refuses 4096 bytes where kmod truncates.
+- Third round (2026-12-19): arm64 and v7.3 shapes checked with clang-built objects (207 exports); fixes from a fresh review and a
+  release audit: `this_module_name` read a too short field, the command panicked on a closed pipe and trusted the file size,
+  `--version` and `--help`, `#[non_exhaustive]` on `Compression`, `Verdict` and `Violation`, MSRV clippy clean, CI pinned.
 - Real modules, second round (2026-12-19): export values, the command line, `sign-file`-signed modules and compressed variants
   checked on the same 924 modules; fix: a file that is only the signature marker is unsigned, not truncated.
 - Real modules (2026-12-16): checked against 924 modules of one 6.6.87.2 x86-64 kernel and its depmod files, with kmod 34.4 and

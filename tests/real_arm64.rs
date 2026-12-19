@@ -32,7 +32,7 @@ fn load(dir: &std::path::Path) -> Vec<Object> {
     let mut out: Vec<Object> = Vec::new();
     for line in text.lines() {
         let c: Vec<&str> = line.split('\t').collect();
-        match c[0] {
+        match c.first().copied().unwrap_or("") {
             "M" => out.push(Object {
                 id: c[1].into(),
                 path: c[2].into(),
