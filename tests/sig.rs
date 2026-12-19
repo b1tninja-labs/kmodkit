@@ -67,9 +67,13 @@ fn sig_check() {
 #[test]
 fn sig_hostile() {
     let body = module_file(ALL[0]);
-    // marker alone, and marker with a partial information block
+    // marker alone is an unsigned file for the loader (`info->len > markerlen`); one byte more is a signed file with
+    // no room for the information block
+    assert_eq!(sig::find(MARKER).unwrap(), None);
+    let mut one = vec![0u8];
+    one.extend_from_slice(MARKER);
     assert_eq!(
-        sig::find(MARKER).unwrap_err(),
+        sig::find(&one).unwrap_err(),
         Error::Truncated("module signature information block")
     );
     let mut short = vec![0u8; INFO_LEN];

@@ -70,7 +70,7 @@ pub struct Signature<'a> {
 
 /// Looks for the trailer at the very end of `file`.
 ///
-/// Returns `Ok(None)` when the file does not end with [`MARKER`]. The layout is `[signed bytes][signature data][info
+/// Returns `Ok(None)` when the file does not end with [`MARKER`], or is no longer than it. The layout is `[signed bytes][signature data][info
 /// block][marker]`; the kernel rejects `sig_len >= len - 12` (counting the file without the marker), and so does this.
 ///
 /// # Errors
@@ -78,9 +78,12 @@ pub struct Signature<'a> {
 /// [`Error::Truncated`] when the marker is present but no information block fits; [`Error::Invalid`] when `sig_len`
 /// leaves no signed bytes.
 pub fn find(file: &[u8]) -> Result<Option<Signature<'_>>> {
-    let Some(body_len) = file.len().checked_sub(MARKER.len()) else {
+    // The loader looks for the marker only in a file longer than the marker (`info->len > markerlen`), so a file that
+    // is nothing but the marker is an unsigned file, not a truncated signed one.
+    if file.len() <= MARKER.len() {
         return Ok(None);
-    };
+    }
+    let body_len = file.len() - MARKER.len();
     if &file[body_len..] != MARKER {
         return Ok(None);
     }
