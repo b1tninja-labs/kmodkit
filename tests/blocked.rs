@@ -8,11 +8,3 @@ fn exports_real() {}
 #[test]
 #[ignore = "row real.versions: [real input] __versions of a real .ko equals what a loader checks against the matching Module.symvers (R1)"]
 fn real_versions() {}
-
-#[test]
-#[ignore = "row real.sig: [real input] a real signed module's trailer reads and its signed length is what sign-file hashed (R3)"]
-fn real_sig() {}
-
-#[test]
-#[ignore = "row real.compressed: [real input] real .ko.xz, .ko.zst and .ko.gz are sniffed, and decompress to the same ELF (R4)"]
-fn real_compressed() {}
