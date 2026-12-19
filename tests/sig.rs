@@ -1,5 +1,6 @@
 //! Rows `sig.trailer`, `sig.check`, `sig.hostile`.
 #![allow(
+    unknown_lints,
     clippy::assert_is_empty,
     clippy::cast_possible_truncation,
     clippy::doc_markdown

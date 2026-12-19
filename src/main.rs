@@ -1,70 +1,94 @@
 //! `kmodkit`: print what a `.ko` says, or explain version mismatches against a `Module.symvers`. Read-only.
 
+use std::fmt::Write as _;
+use std::io::{Read as _, Write as _};
 use std::process::ExitCode;
 
 use kmodkit::{Module, Symvers, crc};
 
+const USAGE: &str = "usage: kmodkit info <module.ko>\n       kmodkit explain <module.ko> <Module.symvers>\n       kmodkit --version\n(uncompressed modules only)";
+
 /// Files larger than this are refused before being read.
 const MAX_FILE: u64 = 256 << 20;
 
+/// Appends a line to the output buffer, which `main` writes once, so a closed pipe cannot panic half way.
+macro_rules! say {
+    ($out:expr, $($arg:tt)*) => {
+        {
+            let _ = writeln!($out, $($arg)*);
+        }
+    };
+}
+
 fn read(path: &str) -> Result<Vec<u8>, String> {
-    let len = std::fs::metadata(path)
-        .map_err(|e| format!("{path}: {e}"))?
-        .len();
-    if len > MAX_FILE {
+    // The size is not trusted: a pipe or a `/proc` file reports none, so the read itself is bounded.
+    let file = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut data = Vec::new();
+    file.take(MAX_FILE + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| format!("{path}: {e}"))?;
+    if data.len() as u64 > MAX_FILE {
         return Err(format!("{path}: larger than {MAX_FILE} bytes"));
     }
-    std::fs::read(path).map_err(|e| format!("{path}: {e}"))
+    Ok(data)
 }
 
 fn show(v: Option<&str>) -> &str {
     v.unwrap_or("-")
 }
 
-fn info(path: &str) -> Result<(), String> {
+fn info(path: &str, out: &mut String) -> Result<(), String> {
     let data = read(path)?;
     let m = Module::parse(&data).map_err(|e| format!("{path}: {e}"))?;
-    println!(
+    say!(
+        out,
         "class: {:?}  endian: {:?}  machine: {}",
-        m.elf.class, m.elf.endian, m.elf.machine
+        m.elf.class,
+        m.elf.endian,
+        m.elf.machine
     );
     if let Some(i) = &m.modinfo {
-        println!("name: {}", show(i.name()));
-        println!("license: {}", show(i.license()));
-        println!("vermagic: {}", show(i.vermagic()));
-        println!("srcversion: {}", show(i.srcversion()));
-        println!("intree: {}", i.intree());
-        println!(
+        say!(out, "name: {}", show(i.name()));
+        say!(out, "license: {}", show(i.license()));
+        say!(out, "vermagic: {}", show(i.vermagic()));
+        say!(out, "srcversion: {}", show(i.srcversion()));
+        say!(out, "intree: {}", i.intree());
+        say!(
+            out,
             "depends: {}",
             i.depends().map_or("-".into(), |d| d.join(","))
         );
-        println!("aliases: {}", i.aliases().len());
+        say!(out, "aliases: {}", i.aliases().len());
         for ns in i.import_ns() {
-            println!("import_ns: {ns}");
+            say!(out, "import_ns: {ns}");
         }
     }
-    println!(
+    say!(
+        out,
         "versions: {}",
         m.versions.as_ref().map_or(0, |v| v.entries.len())
     );
-    println!(
+    say!(
+        out,
         "extended versions: {}",
         m.ext_versions.as_ref().map_or(0, Vec::len)
     );
     match &m.signature {
-        Some(s) => println!(
+        Some(s) => say!(
+            out,
             "signature: {} bytes, id_type {}, violations {:?}",
             s.data.len(),
             s.info.id_type,
             s.info.violations()
         ),
-        None => println!("signature: none"),
+        None => say!(out, "signature: none"),
     }
     match m.exports() {
         Ok(x) => {
-            println!("exports: {}", x.entries.len());
+            say!(out, "exports: {}", x.entries.len());
             for e in &x.entries {
-                println!(
+                say!(
+                    out,
                     "export: {} {}{}{}",
                     String::from_utf8_lossy(e.name).escape_debug(),
                     e.crc.map_or("-".into(), |c| format!("{c:#010x}")),
@@ -76,25 +100,28 @@ fn info(path: &str) -> Result<(), String> {
                 );
             }
         }
-        Err(e) => println!("exports: not read ({e})"),
+        Err(e) => say!(out, "exports: not read ({e})"),
     }
     for w in &m.warnings {
-        println!("warning: {w:?}");
+        say!(out, "warning: {w:?}");
     }
     Ok(())
 }
 
-fn explain(ko: &str, symvers: &str) -> Result<bool, String> {
+fn explain(ko: &str, symvers: &str, out: &mut String) -> Result<bool, String> {
     let data = read(ko)?;
     let m = Module::parse(&data).map_err(|e| format!("{ko}: {e}"))?;
     let text = String::from_utf8(read(symvers)?).map_err(|_| format!("{symvers}: not UTF-8"))?;
     let kernel = Symvers::parse(&text).map_err(|e| format!("{symvers}: {e}"))?;
     let Some(imports) = m.imports() else {
-        println!("{ko}: no version table, nothing to compare");
+        say!(out, "{ko}: no version table, nothing to compare");
         return Ok(true);
     };
     if m.ext_versions.is_some() {
-        println!("comparing the extended version table (read by kernels from v6.14)");
+        say!(
+            out,
+            "comparing the extended version table (read by kernels from v6.14)"
+        );
     }
     let ex = crc::explain(&imports, &kernel);
     let mut bad = false;
@@ -103,13 +130,14 @@ fn explain(ko: &str, symvers: &str) -> Result<bool, String> {
         match f.verdict {
             crc::Verdict::Mismatch { module_crc, export } => {
                 bad = true;
-                println!(
+                say!(
+                    out,
                     "disagrees about version of symbol {name}: module {module_crc:#010x}, kernel {:#010x}",
                     export.crc
                 );
             }
-            crc::Verdict::NotExported => println!("not exported by this kernel: {name}"),
-            crc::Verdict::Match(_) => {}
+            crc::Verdict::NotExported => say!(out, "not exported by this kernel: {name}"),
+            _ => {}
         }
     }
     Ok(!bad)
@@ -117,21 +145,36 @@ fn explain(ko: &str, symvers: &str) -> Result<bool, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut out = String::new();
     let r = match args
         .iter()
         .map(String::as_str)
         .collect::<Vec<_>>()
         .as_slice()
     {
-        ["info", ko] => info(ko).map(|()| true),
-        ["explain", ko, sv] => explain(ko, sv),
+        ["info", ko] => info(ko, &mut out).map(|()| true),
+        ["explain", ko, sv] => explain(ko, sv, &mut out),
+        ["--version" | "-V"] => {
+            let _ = writeln!(out, "kmodkit {}", env!("CARGO_PKG_VERSION"));
+            Ok(true)
+        }
+        ["--help" | "-h"] => {
+            let _ = writeln!(out, "{USAGE}");
+            Ok(true)
+        }
         _ => {
-            eprintln!(
-                "usage: kmodkit info <module.ko>\n       kmodkit explain <module.ko> <Module.symvers>\n(uncompressed modules only)"
-            );
+            eprintln!("{USAGE}");
             return ExitCode::from(2);
         }
     };
+    // A reader that went away (`| head`) is not an error of ours.
+    match std::io::stdout().lock().write_all(out.as_bytes()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+            eprintln!("kmodkit: {e}");
+            return ExitCode::from(2);
+        }
+        _ => {}
+    }
     match r {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),

@@ -30,6 +30,7 @@ pub struct SigInfo {
 
 /// What `mod_check_sig` would object to in the information block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Violation {
     /// `id_type` is not PKCS#7 (the loader answers `ENOPKG`).
     NotPkcs7(u8),

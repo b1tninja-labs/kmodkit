@@ -1,15 +1,15 @@
 # Changelog
 
-## Unreleased (0.1.0)
+## 0.1.0 (not yet tagged)
 
 - M0 (2026-12-05): sources recorded in `docs/sources.md` with kernel tags v4.19, v5.4, v6.4, v6.5, v6.12 and v7.3 and kmod
-  v34.4, version boundaries pinned, layout facts in `docs/facts-modules.md`, `ROADMAP.md` with 35 rows.
+  v34.4, version boundaries pinned, layout facts in `docs/facts-modules.md`, `ROADMAP.md` (35 rows at that date).
 - M1 and M2 (2026-12-05): `Module::parse` (ET_REL ELF, signature trailer split, `.modinfo`, `__versions`, extended versions),
   `ModInfo`, `Versions` and `parse_extended`, `sig::find`, `Compression::sniff` and the `Decompressor` seam, `Symvers`,
   `crc::explain` and `crc::same_magic`, `index::{parse_dep, parse_alias, parse_symbols}`.
 - M3 exports (2026-12-13): `Module::exports` / `exports::read` (name, namespace, CRC, GPL flag, value) from
   `.symtab` and `SHT_RELA` of x86-64 and arm64 modules, PREL32 and absolute entries, literal and `__crc_` CRCs,
-  `__kflagstab`; `Error::Unsupported`; `kmodkit info` lists exports. Synthetic modules only (`exports.real` is open).
+  `__kflagstab`; `Error::Unsupported`; `kmodkit info` lists exports. Synthetic modules at that date; real ones followed (below).
 - M5, in part (2026-12-13): `index_bin` (`modules.*.bin`: exact and wildcard lookup, `normalize_alias`), `builtin`
   (`BuiltinModinfo`, `parse_builtin`, `module_name`).
 - Review fixes (2026-12-13): `explain` compares the extended version table when present (`Module::imports`); version

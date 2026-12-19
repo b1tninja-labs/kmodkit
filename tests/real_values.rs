@@ -26,7 +26,7 @@ fn export_values_real() {
     let mut truth: Vec<(String, Vec<Row>)> = Vec::new();
     for line in text.lines() {
         let c: Vec<&str> = line.split('\t').collect();
-        match c[0] {
+        match c.first().copied().unwrap_or("") {
             "M" => truth.push((c[1].into(), Vec::new())),
             "V" => truth.last_mut().unwrap().1.push((
                 c[3].into(),

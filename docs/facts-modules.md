@@ -11,7 +11,7 @@ one `.modinfo` section and one `.gnu.linkonce.this_module` section (`kernel/modu
 after the ELF bytes (§6) and may be compressed as a whole (§8); signing happens before compression
 (`scripts/Makefile.modinst`).
 
-ELF header, section header table, name table and the escapes: `elfreader` owns them (`../elfreader/docs/sources.md`, facts
+ELF header, section header table, name table and the escapes: `elfreader` owns them (the `elfreader` repository's `docs/sources.md`, facts
 E1 to E17). This crate reads the minimum it needs, with the same bounds discipline (decision D1 in `ROADMAP.md`).
 
 ## 2. `.modinfo`
@@ -86,7 +86,7 @@ equal. Mismatch: "version magic '%s' should be '%s'".
 ## 5. Exported symbols in a `.ko`
 
 The entry layouts of `struct kernel_symbol` and the CRC storage history are `vmlinuxkit`'s
-(`../vmlinuxkit/docs/facts-kallsyms.md` §2.2 to §2.5). This section states what differs in a relocatable object.
+(the `vmlinuxkit` repository's `docs/facts-kallsyms.md` §2.2 to §2.5). This section states what differs in a relocatable object.
 
 **Sections.** Each export is emitted into its own input sections (`___ksymtab+NAME`, `___kcrctab+NAME`, with `_gpl` before
 the `+` until v7.1). The `.ko` link (`ld -r`, `scripts/Makefile.modfinal`) merges them, sorted by name, into `__ksymtab`,

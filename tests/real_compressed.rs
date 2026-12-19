@@ -44,6 +44,7 @@ impl Decompressor for Child {
             Compression::Gzip => "gzip",
             Compression::Xz => "xz",
             Compression::Zstd => "zstd",
+            _ => panic!("a format the test does not know"),
         };
         let mut child = Command::new(&self.program)
             .args(&self.args)

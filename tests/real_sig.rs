@@ -114,7 +114,7 @@ fn real_sig() {
 
     for line in truth.lines() {
         let f: Vec<&str> = line.split('\t').collect();
-        match f[0] {
+        match f.first().copied().unwrap_or("") {
             "S" => {
                 n_signed += 1;
                 let (variant, rel) = (f[1], f[2]);

@@ -116,7 +116,7 @@ Pattern matching in the wildcard lookup: POSIX.1-2024, XCU §2.14 and XBD §9.3.
 | Fact | Owner | Where |
 |---|---|---|
 | `struct kernel_symbol` layouts (absolute 2 and 3 words, PREL32 8 and 12 bytes), `__ksymtab` / `__kcrctab` section and boundary names, the CRC storage history, PREL32 architectures | `vmlinuxkit` | `../vmlinuxkit/docs/facts-kallsyms.md` §2.2 to §2.5 |
-| ELF header, section header, symbol and relocation entry layouts, the escapes | `elfreader` | `../elfreader/docs/sources.md` facts E1 to E28 (the gABI) |
+| ELF header, section header, symbol and relocation entry layouts, the escapes | `elfreader` | the `elfreader` repository's `docs/sources.md`, facts E1 to E28 (the gABI) |
 | The `.ko` side: relocatable `__ksymtab`, `__versions`, `.modinfo`, the signature trailer, `Module.symvers`, the depmod text files | `kmodkit` | `docs/facts-modules.md` |
 | Module signature verification, Secure Boot policy | `sbkit` | this crate parses the trailer, never verifies |
 
@@ -143,7 +143,7 @@ present among those probed; a neighbouring tag listed as "unchecked" was not rea
 | `struct module_signature` moves to UAPI `include/uapi/linux/module_signature.h`; `MODULE_SIG_STRING` becomes `MODULE_SIGNATURE_MARKER`; `PKEY_ID_PKCS7` becomes `MODULE_SIGNATURE_TYPE_PKCS7 = 2` | v7.1 | UAPI header absent at v7.0, present at v7.1; the bytes are identical, only names change |
 | no `___ksymtab_gpl` / `___kcrctab_gpl` sections; a `___kflagstab+NAME` byte per symbol with `KSYM_FLAG_GPL_ONLY = 1 << 0`; the loader warns "ignoring obsolete section __ksymtab_gpl" | v7.1 | `export-internal.h`: `sec` parameter present at v7.0, gone with `SYMBOL_FLAGS` at v7.1 |
 | `check_version` prefers extended info when present, `crc` pointer type `u32` | v7.3 read (first tag with extended info in the loader is not pinned) | `kernel/module/version.c` v7.3 vs v6.12 diff |
-| PREL32 `kernel_symbol` and the namespace field | owned by `vmlinuxkit` (v4.19, v5.4) | `../vmlinuxkit/docs/facts-kallsyms.md` §2.5 |
+| PREL32 `kernel_symbol` and the namespace field | owned by `vmlinuxkit` (v4.19, v5.4) | the `vmlinuxkit` repository's `docs/facts-kallsyms.md` §2.5 |
 | ksymtab no longer emitted by the compiler from C | v6.5 | same file |
 
 ## Not read, so not claimed

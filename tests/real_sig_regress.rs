@@ -3,6 +3,7 @@
 //! `modlen <= sizeof(ms)` tests decide. The expected answers were printed by the kernel's own function
 //! (`docs/real-sig.md`), not derived from this crate.
 #![allow(
+    unknown_lints,
     clippy::assert_is_empty,
     clippy::cast_possible_truncation,
     clippy::doc_markdown

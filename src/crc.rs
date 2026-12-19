@@ -7,6 +7,7 @@ use crate::versions::VersionEntry;
 
 /// How one import of a module compares with a kernel's export list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Verdict<'a> {
     /// Same CRC: the loader accepts the symbol.
     Match(&'a Export<'a>),

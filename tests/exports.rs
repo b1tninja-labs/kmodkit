@@ -1,5 +1,6 @@
 //! Rows `exports.names`, `exports.crc`, `exports.legacy-crc`, `exports.kflags`, `exports.hostile`.
 #![allow(
+    unknown_lints,
     clippy::assert_is_empty,
     clippy::cast_possible_truncation,
     clippy::doc_markdown,

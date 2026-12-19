@@ -37,7 +37,9 @@ impl<'a> Symvers<'a> {
     /// # Errors
     ///
     /// [`Error::BadLine`] for a line with too few fields, an empty symbol or module, or a CRC that is not hex
-    /// (an optional `0x` is allowed) or does not fit 32 bits; `modpost` treats these as fatal.
+    /// (an optional `0x` is allowed) or does not fit 32 bits. This is stricter than `modpost`'s `read_dump`, which reads the
+    /// CRC with `strtoul` into an `unsigned int` (silently truncating, and taking an empty field as 0); `modpost` never
+    /// writes such a line.
     pub fn parse(text: &'a str) -> Result<Self> {
         let mut out = Self::default();
         let body = text.strip_suffix('\n').unwrap_or(text);

@@ -6,6 +6,7 @@ use crate::error::{Error, Result};
 
 /// The compression a module file uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Compression {
     /// gzip, `.ko.gz`.
     Gzip,

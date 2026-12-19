@@ -1,6 +1,7 @@
 //! Rows `index.bin`, `index.wild`, `index.bin-hostile`. The emitter is written from `docs/facts-modules.md` §12 and
 //! shares no code with the reader.
 #![allow(
+    unknown_lints,
     clippy::assert_is_empty,
     clippy::cast_possible_truncation,
     clippy::decimal_bitwise_operands,

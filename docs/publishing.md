@@ -1,6 +1,6 @@
 # Publishing kmodkit to crates.io
 
-Nothing here has been run. The decision to publish is the owner's; `publish = false` was removed for 0.1.0 on 2026-12-05.
+Nothing here has been run by an agent. The decision to publish is the owner's; `publish = false` was removed for 0.1.0 on 2026-12-05.
 This page prepares the setup so that a release is a tag push. It follows `vhdkit`'s and `vmlinuxkit`'s `docs/publishing.md`.
 Trusted Publishing facts: <https://crates.io/docs/trusted-publishing> (RFC 3691 is the design); re-read it before relying on a
 detail.
@@ -15,7 +15,7 @@ file or `Module.symvers` ships: the tests build their modules in code.
 ## One-time setup, in order
 
 1. Check the name is free: `python -m projecthub shells names kmodkit --crates` (free on 2026-12-05).
-2. Remove `publish = false` only when the owner says to publish.
+2. (Done 2026-12-05) `publish = false` is removed; the owner still decides when to tag.
 3. The owner publishes 0.1.0 once with an API token (`cargo login`); the token never enters the repository or an agent session.
 4. On crates.io: Settings, Trusted Publishing, GitHub: owner `b1tninja-labs`, repository `kmodkit`, workflow `release.yml`,
    environment `release`.

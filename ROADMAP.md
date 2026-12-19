@@ -12,7 +12,7 @@ Each Obligation carries one tag:
 
 - `[parse]` reads a documented header or table. The source states the layout; the test is a synthetic module built from it
   by an emitter that shares no code with the reader (`tests/common/mod.rs`).
-- `[heuristic]` is a search, not a parse. It follows the three-way validation of `../vmlinuxkit/ROADMAP.md` ("How a heuristic
+- `[heuristic]` is a search, not a parse. It follows the three-way validation of the `vmlinuxkit` repository's `ROADMAP.md` ("How a heuristic
   is validated"): an independent emitter, real ground truth, negative controls. It stays `[open]` until a real input ran.
 - `[real input]` cannot be closed without a file the owner supplies (below).
 - `[blocked]` waits for a source that is not in the corpus.
@@ -24,7 +24,7 @@ Each Obligation carries one tag:
 | M0 (done 2026-12-05) | Sources found and recorded, version boundaries pinned, facts written, roadmap and plan written | none |
 | M1 (done 2026-12-05) | The module file read: ELF sections, `.modinfo`, `__versions`, extended versions, signature trailer | `elf.*`, `modinfo.*`, `versions.*`, `sig.*`, `module.*` |
 | M2 (done 2026-12-05) | Compressed modules identified; `Module.symvers` and the import/export CRC comparison; the `depmod` text files | `compress.*`, `symvers.*`, `crc.*`, `vermagic.*`, `index.*` |
-| M3 | Exported symbols of a `.ko` (done 2026-12-13, x86-64 and arm64, synthetic modules only) and the module name | `exports.*`, `this-module.*` |
+| M3 | Exported symbols of a `.ko` (done 2026-12-13, x86-64 and arm64; checked on 924 real x86-64 modules 2026-12-16) and the module name | `exports.*`, `this-module.*` |
 | M4 | Real modules: every `real.*` row | `real.*` |
 | M5 | Later: `modules.builtin.modinfo`, the `.bin` indexes (both done 2026-12-13), a command-line tool | `modinfo.builtin`, `builtin.*`, `index.bin*`, `index.wild`, `cli.*` |
 

@@ -50,7 +50,7 @@ fn read_truth(path: &Path) -> Truth {
     let mut t = Truth::default();
     for line in text.lines() {
         let f: Vec<&str> = line.split('\t').collect();
-        match f[0] {
+        match f.first().copied().unwrap_or("") {
             "F" => {
                 t.flags.insert(f[1].to_string(), unquote(f[2]));
             }

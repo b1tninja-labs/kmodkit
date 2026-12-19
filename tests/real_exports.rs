@@ -36,15 +36,15 @@ fn this_module_name_synthetic() {
         let file = named(f, this_module(f, b"my_mod", 1216));
         let m = Module::parse(&file).unwrap();
         assert_eq!(m.this_module_name().unwrap(), Some(&b"my_mod"[..]));
-        // the longest name: the field is `64 - word` bytes, its last one the NUL
-        let long = vec![b'a'; 63 - 3 * f.word()];
+        // the longest name: the field is `64 - word` bytes (`MODULE_NAME_LEN`), its last one the NUL
+        let long = vec![b'a'; 63 - f.word()];
         let file = named(f, this_module(f, &long, 128));
         assert_eq!(
             Module::parse(&file).unwrap().this_module_name().unwrap(),
             Some(&long[..])
         );
         // no NUL in the field
-        let full = vec![b'a'; 64 - 3 * f.word()];
+        let full = vec![b'a'; 64 - f.word()];
         let file = named(f, this_module(f, &full, 128));
         assert!(matches!(
             Module::parse(&file).unwrap().this_module_name(),
@@ -59,7 +59,7 @@ fn this_module_name_synthetic() {
             Some(&b""[..])
         );
         // too short to hold the field
-        let file = named(f, vec![0; 63]);
+        let file = named(f, vec![0; 2 * f.word() + 63]);
         assert!(matches!(
             Module::parse(&file).unwrap().this_module_name(),
             Err(Error::Truncated(_))
@@ -89,7 +89,7 @@ fn load_truth(dir: &str) -> Vec<Truth> {
     let mut out: Vec<Truth> = Vec::new();
     for line in text.lines() {
         let c: Vec<&str> = line.split('\t').collect();
-        match c[0] {
+        match c.first().copied().unwrap_or("") {
             "M" => out.push(Truth {
                 path: c[1].into(),
                 stem: c[2].into(),

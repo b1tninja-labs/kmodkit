@@ -1,7 +1,7 @@
 # kmodkit plan
 
 Written 2026-12-05 at the owner's request, after `vmlinuxkit` and `vhdkit` set the pattern. The stack layout and the layering
-rule are in `../diskkit/PLAN.md`.
+rule are in the `diskkit` repository's `PLAN.md`.
 
 ## Scope
 
@@ -35,7 +35,7 @@ header moved to UAPI and `__kflagstab` replaced the `_gpl` tables at v7.1).
 ## Name
 
 `kmodkit`, free on crates.io on 2026-12-05, chosen over `kmod`-style names because the kmod project's own crate names are the
-neighbourhood it would be confused with. `publish = false` stays until the owner says otherwise (`docs/publishing.md`).
+neighbourhood it would be confused with. `publish = false` was removed on 2026-12-05 for 0.1.0; publishing stays the owner's decision (`docs/publishing.md`).
 
 ## Ladder
 
