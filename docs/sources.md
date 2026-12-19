@@ -40,7 +40,7 @@ Tags v6.13 to v7.2 were probed by presence of specific strings only (below), not
 | `kernel/module/internal.h` | v6.12, v7.3 | `struct kernel_symbol` (both forms), `__start___kflagstab` |
 | `scripts/mod/modpost.c` | v4.19, v5.4, v6.4, v6.5, v6.12, v7.3 | `.modinfo` emission, `add_versions`, `add_extended_versions`, `add_depends`, `write_dump` (the `Module.symvers` line), `read_dump` (its parser) |
 | `scripts/mod/modpost.h` | v6.12 | symbol types |
-| `scripts/Makefile.modinst` | v6.12 | signing happens before compression (`.ko` signed, then gzip, xz or zstd) |
+| `scripts/Makefile.modinst` | v6.12, v7.3 | signing happens before compression (`.ko` signed, then gzip, xz or zstd); the three compression commands (`gzip -n -f`, `xz --check=crc32 --lzma2=dict=1MiB -f`, `zstd --rm -f -q`), identical at both tags; read 2026-12-19 |
 | `scripts/sign-file.c` | v6.12 | read for the trailer writer; behaviour agrees with `module_signature.h` |
 | `Documentation/kbuild/modules.rst` | v6.12 | out-of-tree module conventions, `Module.symvers` |
 | `Documentation/admin-guide/module-signing.rst` | v6.12 | the trailer, `CONFIG_MODULE_SIG*`, "~Module signature appended~" prose |
@@ -62,6 +62,7 @@ URL pattern for each: `https://raw.githubusercontent.com/torvalds/linux/<tag>/<p
 | `libkmod/libkmod-builtin.c` | kmod's reader of `modules.builtin.modinfo` (§11); read 2026-12-13 |
 | `shared/util.c` | `alias_normalize`, `path_to_modname`, `modname_normalize`; read 2026-12-13 |
 | `libkmod/libkmod-file.c` | compressed-module magics kmod recognises (zstd, xz, gzip) |
+| `libkmod/libkmod-file-xz.c`, `libkmod/libkmod-file-zstd.c`, `libkmod/libkmod-file-zlib.c` | what kmod does after the magic: `lzma_stream_decoder(.., LZMA_CONCATENATED)`; `ZSTD_getFrameContentSize` of the first frame must be known and non-zero, then one `ZSTD_decompress` into a buffer of that size; `gzread` until it returns 0; read 2026-12-19 |
 | `libkmod/libkmod-signature.c`, `libkmod/libkmod-elf.c`, `libkmod/libkmod-module.c` | cross-check of the trailer and of the `__versions` / `.modinfo` readers (kmod's own `modinfo` view) |
 
 `D:\reference\man` holds only the Linux man-pages project (no `kmod` pages); the primarysource MCP has no kernel or kmod

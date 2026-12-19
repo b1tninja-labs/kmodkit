@@ -13,7 +13,7 @@ categories = ["parser-implementations"]
 include = [
     "src/**", "tests/**", "README.md", "CHANGELOG.md", "LICENSE", "PLAN.md", "ROADMAP.md",
     "docs/layout.md", "docs/msrv.md", "docs/sources.md", "docs/facts-modules.md", "docs/publishing.md",
-    "docs/real-exports.md", "docs/real-modinfo.md", "docs/real-index.md", "tools/**",
+    "docs/real-exports.md", "docs/real-modinfo.md", "docs/real-index.md", "docs/real-compressed.md", "tools/**",
     "clippy.toml", "rustfmt.toml", "rust-toolchain.toml",
 ]
 
