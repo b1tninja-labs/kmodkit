@@ -31,7 +31,7 @@ Tags v6.13 to v7.2 were probed by presence of specific strings only (below), not
 | `include/linux/module_symbol.h` | v7.3 | `KSYM_FLAG_GPL_ONLY = 1 << 0` (only the line was read) |
 | `include/linux/module_signature.h` | v5.4, v6.4, v6.5, v6.12, v7.3 | marker string, `enum pkey_id_type`, `struct module_signature` |
 | `include/uapi/linux/module_signature.h` | v7.3 | `MODULE_SIGNATURE_MARKER`, `enum module_signature_type` (PKCS7 = 2 explicit), `struct module_signature` with `__u8`/`__be32` |
-| `kernel/module_signature.c` | v5.4, v6.4, v6.5, v6.12, v7.3 | `mod_check_sig`: the sanity checks on the information block |
+| `kernel/module_signature.c` | v5.4, v6.4, v6.5, v6.12, v7.3 | `mod_check_sig`: the sanity checks on the information block; compiled unmodified (v6.12, v7.3) as the ground truth of `docs/real-sig.md` |
 | `kernel/module_signing.c` | v4.19, v5.4 | the pre-split home of the trailer code |
 | `kernel/module/signing.c` | v6.4, v6.5, v6.12, v7.3 | `module_sig_check`, `mod_verify_sig`: trailer location and the order of the strip |
 | `kernel/module/version.c` | v6.4, v6.5, v6.12, v7.3 | `check_version` ("disagrees about version of symbol"), `same_magic`, `module_layout` |
@@ -41,7 +41,7 @@ Tags v6.13 to v7.2 were probed by presence of specific strings only (below), not
 | `scripts/mod/modpost.c` | v4.19, v5.4, v6.4, v6.5, v6.12, v7.3 | `.modinfo` emission, `add_versions`, `add_extended_versions`, `add_depends`, `write_dump` (the `Module.symvers` line), `read_dump` (its parser) |
 | `scripts/mod/modpost.h` | v6.12 | symbol types |
 | `scripts/Makefile.modinst` | v6.12 | signing happens before compression (`.ko` signed, then gzip, xz or zstd) |
-| `scripts/sign-file.c` | v6.12 | read for the trailer writer; behaviour agrees with `module_signature.h` |
+| `scripts/sign-file.c`, `scripts/ssl-common.h` | v6.12, v7.3 | read for the trailer writer; behaviour agrees with `module_signature.h`. Compiled unmodified in a scratch directory outside the repository to sign real modules (`docs/real-sig.md`); the two tags differ in the CMS flags only by `CMS_NO_SIGNING_TIME`, which has no effect without signed attributes |
 | `Documentation/kbuild/modules.rst` | v6.12 | out-of-tree module conventions, `Module.symvers` |
 | `Documentation/admin-guide/module-signing.rst` | v6.12 | the trailer, `CONFIG_MODULE_SIG*`, "~Module signature appended~" prose |
 | `scripts/Makefile.vmlinux_o` | v6.12 | how `modules.builtin.modinfo` and `modules.builtin` are made (read 2026-12-13) |
