@@ -192,3 +192,10 @@ each also signed with `sign-file`: `.modinfo`, `__versions`, the extended pair, 
 8) and the signature trailer match `llvm-readelf`, 0 differences (`docs/real-elf32.md`, ignored `tests/real_elf32.rs`). Exports
 of an ELF32 or ppc64 module that exports anything stay `Unsupported`. A toolchain stand-in: modpost was not run and no ELF32,
 big-endian or arm64 kernel module has been seen.
+
+Fifth round (2026-12-25): libFuzzer in WSL with overflow checks and debug assertions, seeded with real x86-64 modules and depmod
+files (about 34 million runs over five targets): no panic or overflow seen. Targeted stress inputs found two amplifications, both
+fixed: a 969 KB module with shared export names cost 3.2 s and 325 MB (`MAX_STRING_WORK` is now 8 MiB; 0.12 s and 12 MB), and a
+522-byte cyclic index made `Index::search` allocate 44 MB (now 0.4 MB; the test checks the result, not the memory). Not covered:
+arm64, 32-bit, big-endian or signed real seeds, and decompression. `Elf::section_name` called on every section of a hostile file
+is quadratic by code reading (unmeasured; kmodkit does not do that).
