@@ -623,31 +623,50 @@ fn exports_hostile() {
 /// Hundreds of thousands of relocations aimed at one long string are refused by a work cap, not scanned one by one.
 #[test]
 fn exports_string_work_cap() {
+    assert_eq!(
+        read(&one_string(40_000)).unwrap_err(),
+        Error::TooLarge("export string work")
+    );
+}
+
+/// A 969 KB file whose 16,000 exports shared one 4,096-byte name took `kmodkit info` 3.2 s and 325 MB: the cap also bounds
+/// what the printed names can add up to.
+#[test]
+fn exports_shared_name_output_cap() {
+    let file = one_string(3_000);
+    assert!(file.len() < 1 << 20);
+    assert_eq!(
+        read(&file).unwrap_err(),
+        Error::TooLarge("export string work")
+    );
+    let small = one_string(100);
+    assert_eq!(read(&small).unwrap().entries.len(), 100);
+}
+
+/// A module of `entries` exports whose name and namespace fields all point at one 4,000-byte string.
+fn one_string(entries: usize) -> Vec<u8> {
     let f = ALL[0];
-    let entries = 40_000;
     let mut o = Obj {
         machine: 62,
         secs: vec![
             ("__ksymtab", vec![0; 12 * entries]),
+            ("__data", vec![0; 4]),
             ("__ksymtab_strings", [vec![b'a'; 4000], vec![0]].concat()),
         ],
         relas: vec![("__ksymtab", Vec::new())],
         syms: Vec::new(),
     };
     let strings = o.sym("", 3, Shn::Sec("__ksymtab_strings"), 0);
+    let data = o.sym("v", 1, Shn::Sec("__data"), 0);
     for i in 0..entries as u64 {
         for field in 0..3 {
             o.rela("__ksymtab").push(Rela {
                 offset: 12 * i + 4 * field,
-                sym: strings,
+                sym: if field == 0 { data } else { strings },
                 kind: 2,
                 addend: 0,
             });
         }
     }
-    let file = o.file(f);
-    assert_eq!(
-        read(&file).unwrap_err(),
-        Error::TooLarge("export string work")
-    );
+    o.file(f)
 }

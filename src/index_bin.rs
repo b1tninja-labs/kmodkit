@@ -309,45 +309,47 @@ impl<'a> Index<'a> {
         out: &mut Vec<Value<'a>>,
         budget: &mut Budget,
     ) -> Result<()> {
-        enum Frame<'a> {
-            /// A child to enter: its node word, the parent's pattern length and the byte of the edge.
-            Visit(u32, usize, u8),
-            /// A node whose children are done: its values are next, against its own pattern of this length.
-            Emit(Node<'a>, usize),
+        /// One node on the path from `top`: its pattern length and the lowest child byte not yet visited.
+        struct Frame<'a> {
+            node: Node<'a>,
+            len: usize,
+            next: u8,
         }
-        let mut stack: Vec<Frame<'a>> = Vec::new();
-        let mut node = top;
-        loop {
+        // No key holds a NUL, so byte 0 is never followed.
+        let enter = |node, pattern: &[u8]| {
             if pattern.len() > MAX_KEY {
                 return Err(Error::TooLarge("index pattern"));
             }
-            stack.push(Frame::Emit(node, pattern.len()));
-            // Pushed high to low so the lowest byte is visited first. No key holds a NUL, so byte 0 is never followed.
-            for byte in (1..CHILD_LIMIT).rev() {
-                if let Some(word) = node.child(byte) {
-                    budget.node()?;
-                    stack.push(Frame::Visit(word, pattern.len(), byte));
-                }
-            }
-            loop {
-                match stack.pop() {
-                    None => return Ok(()),
-                    Some(Frame::Emit(done, len)) => {
-                        pattern.truncate(len);
-                        if done.values > 0 && matches(&pattern, tail, budget)? {
-                            self.collect(&done, out, budget)?;
-                        }
-                    }
-                    Some(Frame::Visit(word, base, byte)) => {
-                        node = self.node(word, budget)?;
-                        pattern.truncate(base);
-                        pattern.push(byte);
-                        pattern.extend_from_slice(node.prefix);
-                        break;
-                    }
+            Ok(Frame {
+                node,
+                len: pattern.len(),
+                next: 1,
+            })
+        };
+        // The stack holds the current path only, never the siblings still to come: a small cyclic file with 127
+        // children per node would otherwise queue half a million of them.
+        let mut stack = vec![enter(top, &pattern)?];
+        while let Some(frame) = stack.last_mut() {
+            pattern.truncate(frame.len);
+            let node = frame.node;
+            let child = (frame.next..CHILD_LIMIT).find_map(|b| node.child(b).map(|word| (b, word)));
+            if let Some((byte, word)) = child {
+                frame.next = byte + 1;
+                budget.node()?;
+                let node = self.node(word, budget)?;
+                pattern.push(byte);
+                pattern.extend_from_slice(node.prefix);
+                stack.push(enter(node, &pattern)?);
+                // Each level adds a byte or more to the pattern.
+                debug_assert!(stack.len() <= MAX_KEY + 1);
+            } else {
+                stack.pop();
+                if node.values > 0 && matches(&pattern, tail, budget)? {
+                    self.collect(&node, out, budget)?;
                 }
             }
         }
+        Ok(())
     }
 }
 
