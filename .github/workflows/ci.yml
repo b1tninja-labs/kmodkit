@@ -27,5 +27,5 @@ jobs:
         with:
           toolchain: "1.85"
           components: clippy
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test --all-targets
+      - run: cargo +1.85 clippy --all-targets -- -D warnings
+      - run: cargo +1.85 test --all-targets
