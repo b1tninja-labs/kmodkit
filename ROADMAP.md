@@ -186,3 +186,9 @@ stdout pipe (now buffered, a broken pipe is not an error), and its size cap trus
 The release audit's stale text, dead sibling links, MSRV clippy gaps and CI pins were fixed; `Compression`, `Verdict` and
 `Violation` are `#[non_exhaustive]`; the command has `--version` and `--help`. Left open on purpose: `Symvers::parse` is stricter
 than `modpost`'s `read_dump` about a CRC wider than 32 bits or empty (documented; modpost never writes such a line).
+
+Fourth round (2026-12-25): 72 clang and `ld.lld` objects (v6.12, v6.14, v7.3; ELF32 and ELF64, both byte orders, arm64 included),
+each also signed with `sign-file`: `.modinfo`, `__versions`, the extended pair, the name offset (12 for a 4-byte word, 24 for
+8) and the signature trailer match `llvm-readelf`, 0 differences (`docs/real-elf32.md`, ignored `tests/real_elf32.rs`). Exports
+of an ELF32 or ppc64 module that exports anything stay `Unsupported`. A toolchain stand-in: modpost was not run and no ELF32,
+big-endian or arm64 kernel module has been seen.
