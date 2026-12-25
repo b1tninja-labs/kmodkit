@@ -17,8 +17,8 @@ use crate::symtab::{Place, Rela, SymTab, relocations};
 /// The most exports read from one module; the crate's cap.
 pub const MAX_EXPORTS: usize = 1 << 20;
 /// The most bytes read while scanning for string ends, over one module: a hostile table can point millions of
-/// relocations at one long string.
-pub const MAX_STRING_WORK: usize = 1 << 27;
+/// relocations at one long string. It also bounds what a caller printing every name and namespace can be made to write.
+pub const MAX_STRING_WORK: usize = 1 << 23;
 /// The longest symbol or namespace name accepted, in bytes; the crate's cap.
 pub const MAX_NAME: usize = 4096;
 

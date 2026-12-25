@@ -396,6 +396,13 @@ fn index_bin_cycles() {
         Err(Error::TooLarge(_))
     ));
 
+    // All 127 slots, so half a million siblings are pending along the path; the walk must not queue them.
+    let widest = own(1, 127);
+    assert_eq!(
+        Index::parse(&widest).unwrap().search(b"x").unwrap_err(),
+        Error::TooLarge("index pattern")
+    );
+
     // Twenty-four levels, both children of each being the next one: no cycle, 2^24 paths.
     let mut shared = header(12 | CHILDREN);
     let size = 2 + 2 * 4;
