@@ -19,6 +19,7 @@
   children before a node's own values) and follows a wildcard byte of the key as an edge; a work cap on export string
   scans. Left as they are: a short `__kcrctab` at v5.19 and `_unused` tables refuse the module; `parse_builtin` and
   corrupt trie offsets refuse where kmod skips; `normalize_alias` refuses 4096 bytes where kmod truncates.
+- Sixth round (2026-12-27): `Elf::section_name` no longer quadratic; undefined symbol names count against the work cap.
 - Fifth round (2026-12-25): fuzzed with real seeds; `MAX_STRING_WORK` lowered to 8 MiB and `Index::search` memory bounded.
 - Fourth round (2026-12-25): ELF32 and big-endian module sections checked with clang-built objects; no code change.
 - Third round (2026-12-19): arm64 and v7.3 shapes checked with clang-built objects (207 exports); fixes from a fresh review and a

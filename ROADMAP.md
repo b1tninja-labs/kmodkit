@@ -199,3 +199,9 @@ fixed: a 969 KB module with shared export names cost 3.2 s and 325 MB (`MAX_STRI
 522-byte cyclic index made `Index::search` allocate 44 MB (now 0.4 MB; the test checks the result, not the memory). Not covered:
 arm64, 32-bit, big-endian or signed real seeds, and decompression. `Elf::section_name` called on every section of a hostile file
 is quadratic by code reading (unmeasured; kmodkit does not do that).
+
+Sixth round (2026-12-27): a second review of the fuzzing fixes found no correctness bug and one gap, now closed (undefined value
+symbol names count against `MAX_STRING_WORK`). libFuzzer with arm64, ELF32, big-endian and signed seeds, and the decompression
+seam with a fake decompressor (about 6.8 million runs): no panic or overflow. `Elf::section_name` was quadratic as suspected
+(66 s on an 8 MiB file) and now computes the name ends once (1.6 ms). Not covered: real decompressors (the crate ships none),
+inputs over 96 KiB, distribution arm64 or 32-bit modules.
