@@ -205,3 +205,9 @@ symbol names count against `MAX_STRING_WORK`). libFuzzer with arm64, ELF32, big-
 seam with a fake decompressor (about 6.8 million runs): no panic or overflow. `Elf::section_name` was quadratic as suspected
 (66 s on an 8 MiB file) and now computes the name ends once (1.6 ms). Not covered: real decompressors (the crate ships none),
 inputs over 96 KiB, distribution arm64 or 32-bit modules.
+
+Seventh round (2026-12-28): `cargo-mutants` 27.1.0 over `src/`, 758 mutants. Before the new tests 631 were caught, 71 missed,
+8 timed out and 48 did not compile; after them 675, 26, 9 and 48 (counts assembled from per-file and survivor-only runs, not one
+full run of either state). The 26 left are equivalent, exact resource caps, or the command's size limit and broken-pipe guard.
+No defect found. A first-time-user pass over the packaged crate fixed README and API documentation; the README examples now run
+as doctests.
