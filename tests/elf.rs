@@ -110,3 +110,64 @@ fn elf_hostile() {
     small[58..60].copy_from_slice(&8u16.to_le_bytes());
     assert!(Elf::parse(&small).is_err());
 }
+
+/// An ELF64 file of `count` sections, section 1 being the name table `table`, section `i >= 2` named `names(i)`.
+fn named_sections(table: &[u8], count: u16, names: impl Fn(u16) -> u32) -> Vec<u8> {
+    let shoff = 64 + table.len();
+    let mut file = vec![0; shoff + usize::from(count) * 64];
+    file[..6].copy_from_slice(b"\x7fELF\x02\x01");
+    file[40..48].copy_from_slice(&(shoff as u64).to_le_bytes());
+    file[58..60].copy_from_slice(&64u16.to_le_bytes());
+    file[60..62].copy_from_slice(&count.to_le_bytes());
+    file[62..64].copy_from_slice(&1u16.to_le_bytes());
+    file[64..shoff].copy_from_slice(table);
+    for i in 1..count {
+        let h = shoff + 64 * usize::from(i);
+        file[h..h + 4].copy_from_slice(&names(i).to_le_bytes());
+    }
+    let h = shoff + 64;
+    file[h + 24..h + 32].copy_from_slice(&64u64.to_le_bytes());
+    file[h + 32..h + 40].copy_from_slice(&(table.len() as u64).to_le_bytes());
+    file
+}
+
+#[test]
+fn elf_section_name_shared_and_out_of_range() {
+    let table = b"\0abc\0de";
+    // section 1 is unnamed here (name 0); the rest start at, inside, between and after the strings
+    let starts = [1, 2, 4, 5, 6, 7, 8, 1];
+    let file = named_sections(table, 10, |i| {
+        if i < 2 { 0 } else { starts[usize::from(i) - 2] }
+    });
+    let e = Elf::parse(&file).unwrap();
+    let want: [Option<&[u8]>; 8] = [
+        Some(b"abc"),
+        Some(b"bc"),
+        Some(b""),
+        Some(b"de"),
+        Some(b"e"),
+        Some(b""),
+        None,
+        Some(b"abc"),
+    ];
+    for (h, want) in e.sections().iter().skip(2).zip(want) {
+        assert_eq!(e.section_name(h).ok(), want, "sh_name {}", h.name);
+    }
+    // a header the caller changed still reads its own name
+    let mut h = *e.sections().get(2).unwrap();
+    h.name = 3;
+    assert_eq!(e.section_name(&h).unwrap(), b"c");
+}
+
+#[test]
+fn elf_section_name_of_every_section_is_linear() {
+    // 16000 sections all naming one 4 MiB string: a scan per call reads 64 GB
+    let table = vec![b'a'; 4 << 20];
+    let file = named_sections(&table, 16_000, |_| 1);
+    let e = Elf::parse(&file).unwrap();
+    let start = std::time::Instant::now();
+    for h in e.sections().iter().skip(1) {
+        assert_eq!(e.section_name(h).unwrap().len(), table.len() - 1);
+        assert!(start.elapsed().as_secs() < 10, "a scan per section");
+    }
+}

@@ -3,6 +3,8 @@
 //! Layouts are the derived offsets of `elfreader`'s facts E2 (gABI figures), E6 (the count escapes), E7 (`e_ident`),
 //! E9 and E10 (section header and types), E12 (header 0) and E17 (string tables); see `docs/sources.md`.
 
+use std::sync::OnceLock;
+
 use crate::bytes::{Endian, cstr, slice, u16_e, u32_e, u64_e};
 use crate::error::{Error, Result};
 
@@ -71,6 +73,28 @@ pub struct Elf<'a> {
     pub machine: u16,
     sections: Vec<SectionHeader>,
     shstrndx: usize,
+    /// `(sh_name, end of that name in the name table)` for this file's headers, sorted; filled on first use.
+    name_ends: OnceLock<Vec<(u32, usize)>>,
+}
+
+/// Where each name starting at an offset of `starts` ends in `table`: at the next NUL, or at the table's end. `starts`
+/// is sorted; offsets beyond the table are left out. Names that share a NUL share one scan, so the whole pass reads each
+/// byte of the table at most once.
+fn name_ends(table: &[u8], starts: &[u32]) -> Vec<(u32, usize)> {
+    let mut out = Vec::with_capacity(starts.len());
+    let mut end = None;
+    for &start in starts {
+        let Some(from) = usize::try_from(start).ok().filter(|&f| f <= table.len()) else {
+            break;
+        };
+        let to = match end {
+            Some(e) if e >= from => e,
+            _ => from + cstr(&table[from..]).len(),
+        };
+        end = Some(to);
+        out.push((start, to));
+    }
+    out
 }
 
 impl<'a> Elf<'a> {
@@ -120,6 +144,7 @@ impl<'a> Elf<'a> {
             machine,
             sections: Vec::new(),
             shstrndx: 0,
+            name_ends: OnceLock::new(),
         };
         if shoff == 0 {
             return Ok(elf);
@@ -225,7 +250,19 @@ impl<'a> Elf<'a> {
         let rest = bytes
             .get(from..)
             .ok_or(Error::Invalid("sh_name beyond the name table"))?;
-        Ok(cstr(rest))
+        let ends = self.name_ends.get_or_init(|| {
+            let mut starts: Vec<u32> = self.sections.iter().map(|s| s.name).collect();
+            starts.sort_unstable();
+            starts.dedup();
+            name_ends(bytes, &starts)
+        });
+        // A header the caller built or changed may name an offset no header of the file has.
+        Ok(
+            match ends.binary_search_by_key(&h.name, |&(start, _)| start) {
+                Ok(i) => &bytes[from..ends[i].1],
+                Err(_) => cstr(rest),
+            },
+        )
     }
 
     /// All sections whose name equals `name`, in table order. A section whose name cannot be read never matches.
