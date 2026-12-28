@@ -235,6 +235,14 @@ fn index_wild() {
         ("a[b", "a[b"),
         ("*[", "xx["),
         ("a**", "a"),
+        // an escaped member followed by more members
+        ("*xx[\\]y]", "xxy"),
+        // the negation mark is not itself a member, and a `]` right after it is
+        ("a[!b]", "a!"),
+        ("a[^b]", "a^"),
+        ("a[!]]", "ax"),
+        // a `[` that opens no class is an ordinary member
+        ("a[[x]", "a["),
     ] {
         assert!(matched(pattern, key), "{pattern} {key}");
     }
@@ -254,6 +262,7 @@ fn index_wild() {
         ("ab*", "a"),
         ("abc*", "abd"),
         ("abc*", "ab"),
+        ("a[!]]", "a]"),
     ] {
         assert!(!matched(pattern, key), "{pattern} {key}");
     }
@@ -457,4 +466,41 @@ fn index_wild_order() {
     // A value reached by two routes is reported once.
     let data = at_zero(&[("k*", "A")]);
     assert_eq!(search(&data, "k*"), ["A"]);
+}
+
+/// Each length cap admits its own value.
+#[test]
+fn index_bin_length_caps_are_inclusive() {
+    let key = vec![b'a'; 4096];
+    let data = emit(&[("one", 0, "m")]);
+    assert!(Index::parse(&data).unwrap().get(&key).unwrap().is_empty());
+    // a string that ends the file unterminated at exactly the cap is truncated, not too long
+    assert_eq!(
+        Index::parse(&raw(PREFIX, &key)).unwrap_err(),
+        Error::Truncated("index string")
+    );
+    // Written as single nodes: the trie builder recurses once per key byte, too deep for a test thread.
+    let value = [0, 0, 0, 1, 0, 0, 0, 0, b'm', 0];
+    let mut node = format!("*{}", "a".repeat(4095)).into_bytes();
+    node.push(0);
+    node.extend_from_slice(&value);
+    assert_eq!(
+        search(&raw(PREFIX | VALUES, &node), &"a".repeat(4095)),
+        ["m"]
+    );
+    // two nodes whose pattern passes the cap without ever being exactly that long
+    let mut node = format!("*{}", "a".repeat(4000)).into_bytes();
+    node.push(0);
+    node.extend_from_slice(b"aa");
+    let child = 12 + node.len() + 4;
+    node.extend_from_slice(&(child as u32 | PREFIX).to_be_bytes());
+    node.extend_from_slice(&[b'a'; 200]);
+    node.push(0);
+    assert_eq!(
+        Index::parse(&raw(PREFIX | CHILDREN, &node))
+            .unwrap()
+            .search(b"x")
+            .unwrap_err(),
+        Error::TooLarge("index pattern")
+    );
 }

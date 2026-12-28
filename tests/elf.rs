@@ -171,3 +171,88 @@ fn elf_section_name_of_every_section_is_linear() {
         assert!(start.elapsed().as_secs() < 10, "a scan per section");
     }
 }
+
+#[test]
+fn elf_section_count_at_the_cap() {
+    // the count comes from sh_size of header 0; exactly 65 536 is still read
+    let count = 65_536usize;
+    let mut file = vec![0u8; 64 + count * 64];
+    file[..6].copy_from_slice(b"\x7fELF\x02\x01");
+    file[40..48].copy_from_slice(&64u64.to_le_bytes());
+    file[58..60].copy_from_slice(&64u16.to_le_bytes());
+    file[64 + 32..64 + 40].copy_from_slice(&(count as u64).to_le_bytes());
+    assert_eq!(Elf::parse(&file).unwrap().sections().len(), count);
+}
+
+#[test]
+fn elf_section_header_table_must_fit_whole() {
+    // the last header's tail holds no field this reader uses, and is still required
+    for f in ALL {
+        let mut file = build_elf(f, 1, &[sec(".modinfo", b"a=b\0".to_vec())]);
+        file.pop();
+        assert_eq!(
+            Elf::parse(&file).unwrap_err(),
+            Error::Truncated("section header table")
+        );
+    }
+}
+
+#[test]
+fn elf_link_and_info() {
+    for f in ALL {
+        let mut s = sec(".x", vec![0; 4]);
+        s.link = 0x0102_0304;
+        s.info = 0x0506_0708;
+        let file = build_elf(f, 1, &[s]);
+        let e = Elf::parse(&file).unwrap();
+        let h = e.sections_named(b".x").next().unwrap();
+        assert_eq!((h.link, h.info), (0x0102_0304, 0x0506_0708));
+    }
+}
+
+#[test]
+fn elf_shstrndx_escape_and_reserved_values() {
+    let file = build_elf(ALL[0], 1, &[sec(".modinfo", b"a=b\0".to_vec())]);
+    let shoff = u64::from_le_bytes(file[40..48].try_into().unwrap()) as usize;
+    let real = u16::from_le_bytes(file[62..64].try_into().unwrap());
+    // SHN_XINDEX: the index is sh_link of header 0
+    let mut escaped = file.clone();
+    escaped[62..64].copy_from_slice(&0xffffu16.to_le_bytes());
+    escaped[shoff + 40..shoff + 44].copy_from_slice(&u32::from(real).to_le_bytes());
+    let e = Elf::parse(&escaped).unwrap();
+    assert_eq!(e.sections_named(b".modinfo").count(), 1);
+    // no name table, or a reserved index that is not the escape: the file reads and no section has a name
+    for index in [0u16, 0xff00, 0xfffe] {
+        let mut none = file.clone();
+        none[62..64].copy_from_slice(&index.to_le_bytes());
+        let e = Elf::parse(&none).unwrap();
+        assert_eq!(e.sections_named(b".modinfo").count(), 0, "{index:#x}");
+        let h = e.sections().get(1).unwrap();
+        assert!(e.section_name(h).is_err(), "{index:#x}");
+    }
+}
+
+#[test]
+fn elf_name_with_a_nul_matches_nothing() {
+    // ".a" is followed in the name table by ".b"
+    let file = build_elf(ALL[0], 1, &[sec(".a", vec![]), sec(".b", vec![])]);
+    let e = Elf::parse(&file).unwrap();
+    assert_eq!(e.sections_named(b".a").count(), 1);
+    assert_eq!(e.sections_named(b".a\0.b").count(), 0);
+}
+
+#[test]
+fn elf_section_name_of_distinct_offsets_is_linear() {
+    // 16000 names starting at different bytes of one 4 MiB string: a scan per name reads 64 GB
+    let table = vec![b'a'; 4 << 20];
+    let file = named_sections(&table, 16_000, u32::from);
+    let e = Elf::parse(&file).unwrap();
+    let start = std::time::Instant::now();
+    for h in e.sections().iter().skip(2) {
+        assert_eq!(
+            e.section_name(h).unwrap().len(),
+            table.len() - h.name as usize
+        );
+        assert!(start.elapsed().as_secs() < 10, "a scan per name");
+    }
+}

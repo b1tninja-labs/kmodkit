@@ -703,3 +703,51 @@ fn one_string(entries: usize) -> Vec<u8> {
     }
     o.file(f)
 }
+
+/// Name lengths at the cap, for a string left unterminated and for the name of an undefined symbol.
+#[test]
+fn exports_name_cap_edges() {
+    for (f, machine) in EXPORT_TARGETS {
+        // MAX_NAME bytes that end the section: unterminated, not too long
+        let mut o = two(f, machine);
+        let mut strings = vec![0];
+        strings.extend(std::iter::repeat_n(b'n', MAX_NAME));
+        *o.data("__ksymtab_strings") = strings;
+        for (i, r) in o.rela("__ksymtab").iter_mut().enumerate() {
+            if i % 3 != 0 {
+                r.sym = 2;
+                r.addend = i64::from(i % 3 == 1);
+            }
+        }
+        refused(&o, f, Error::Invalid("unterminated export name"));
+
+        let undefined = |len: usize| {
+            let mut o = two(f, machine);
+            let s = o.sym(&"u".repeat(len), 0x10, Shn::Undef, 0);
+            o.rela("__ksymtab")[0].sym = s;
+            o
+        };
+        let file = undefined(MAX_NAME).file(f);
+        let x = read(&file).unwrap();
+        assert!(
+            matches!(x.entries.first().unwrap().value, Value::Undefined(n) if n.len() == MAX_NAME)
+        );
+        refused(&undefined(MAX_NAME + 1), f, Error::TooLarge("symbol name"));
+    }
+}
+
+/// More relocations for `__kcrctab` than there can be exports are refused before they are collected.
+#[test]
+fn exports_relocation_count_cap() {
+    let f = ALL[0];
+    let mut o = two(f, X86_64);
+    o.secs.push(("__kcrctab", vec![0; 8]));
+    let r = Rela {
+        offset: 0,
+        sym: 0,
+        kind: abs32(X86_64),
+        addend: 0,
+    };
+    o.relas.push(("__kcrctab", vec![r; (1 << 20) + 1]));
+    refused(&o, f, Error::TooLarge("relocation count"));
+}

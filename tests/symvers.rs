@@ -50,6 +50,7 @@ fn symvers_parse() {
     // refused lines carry their number
     for (text, line) in [
         ("0x1\ta\tm\n", 1),
+        ("0x1\ta\tm\tEXPORTED\n", 1),
         ("0x1\ta\tm\tEXPORT_SYMBOL\t\n\n", 2),
         ("0x1\t\tm\tEXPORT_SYMBOL\t\n", 1),
         ("0x1\ta\t\tEXPORT_SYMBOL\t\n", 1),
@@ -92,4 +93,16 @@ fn symvers_old_orders() {
         [("printk", "vmlinux", false, ""), ("a", "m", true, "NS")]
     );
     assert!(s.unknown_kind_lines.is_empty());
+}
+
+/// A namespace that looks like an export kind does not make a current line read as the v5.4 order.
+#[test]
+fn symvers_namespace_like_a_kind() {
+    let s = Symvers::parse("0x1\ta\tm\tEXPORT_SYMBOL\tEXPORT_NS\n").unwrap();
+    let got: Vec<_> = s
+        .exports()
+        .iter()
+        .map(|e| (e.module, e.namespace))
+        .collect();
+    assert_eq!(got, [("m", "EXPORT_NS")]);
 }
