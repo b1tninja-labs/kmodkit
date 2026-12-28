@@ -29,6 +29,20 @@ pub(crate) fn next_string<'a>(rest: &mut &'a [u8]) -> Option<(&'a [u8], bool)> {
 }
 
 /// The parsed `.modinfo` section.
+///
+/// The named accessors such as [`ModInfo::license`] give `None` when the tag is absent, and also when its value is not
+/// UTF-8; [`ModInfo::get`] and [`ModInfo::all`] give the bytes.
+///
+/// ```
+/// use kmodkit::ModInfo;
+///
+/// let info = ModInfo::parse(b"license=GPL\0depends=\0alias=a*\0alias=b*\0")?;
+/// assert_eq!(info.license(), Some("GPL"));
+/// assert_eq!(info.depends(), Some(vec![])); // present but empty
+/// assert_eq!(info.aliases(), ["a*", "b*"]);
+/// assert_eq!(info.vermagic(), None);
+/// # Ok::<(), kmodkit::Error>(())
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModInfo<'a> {
     entries: Vec<Entry<'a>>,

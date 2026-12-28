@@ -8,6 +8,15 @@
 //!
 //! [`Index::get`] is what `modprobe` uses on the dependency and builtin-name indexes, [`Index::search`] on the alias,
 //! symbol and builtin-alias indexes.
+//!
+//! | Index | Method | Key | Value |
+//! |---|---|---|---|
+//! | `modules.alias.bin`, `modules.builtin.alias.bin` | `search` | [`normalize_alias`] of the alias | module name |
+//! | `modules.symbols.bin` | `search` | `symbol:<name>`, not normalised | module name |
+//! | `modules.dep.bin` | `get` | module name, `_` for `-` | the module's `modules.dep` line |
+//! | `modules.builtin.bin` | `get` | module name, `_` for `-` | empty |
+//!
+//! An absent key gives an empty list, so a key spelled wrongly looks the same as one that is not there.
 
 use crate::bytes::{Endian, slice, u32_e};
 use crate::error::{Error, Result};
@@ -49,7 +58,18 @@ pub struct Value<'a> {
     pub value: &'a [u8],
 }
 
-/// An opened index.
+/// An opened index, over the bytes of a whole `.bin` file.
+///
+/// ```no_run
+/// use kmodkit::index_bin::{Index, normalize_alias};
+///
+/// let bytes = std::fs::read("modules.alias.bin")?;
+/// let key = normalize_alias("usb:v1D6Bp0002d0606dc09dsc00dp01ic09isc00ip00in00")?;
+/// for found in Index::parse(&bytes)?.search(key.as_bytes())? {
+///     println!("{}", String::from_utf8_lossy(found.value));
+/// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct Index<'a> {
     data: &'a [u8],
@@ -437,6 +457,15 @@ fn bracket(pattern: &[u8], p: usize, c: u8, budget: &mut Budget) -> Result<Optio
 }
 
 /// Spells an alias the way `depmod` stores it and `modprobe` asks for it: `-` becomes `_` except inside `[...]`.
+/// Nothing is trimmed: remove the newline of a sysfs `modalias` file first.
+///
+/// ```
+/// use kmodkit::index_bin::normalize_alias;
+///
+/// assert_eq!(normalize_alias("fs-ext4")?, "fs_ext4");
+/// assert_eq!(normalize_alias("x-[0-9]")?, "x_[0-9]");
+/// # Ok::<(), kmodkit::Error>(())
+/// ```
 ///
 /// # Errors
 ///

@@ -51,7 +51,28 @@ impl<'a> Explanation<'a> {
     }
 }
 
-/// Compares `imports` (the module's `__versions`, or extended pairs mapped to [`VersionEntry`]) with `kernel`.
+/// Compares `imports` (normally [`Module::imports`](crate::Module::imports)) with `kernel`.
+///
+/// An import absent from `kernel` is [`Verdict::NotExported`], which [`Explanation::mismatches`] leaves out although the
+/// loader would normally report an unknown symbol; look at [`Explanation::findings`] for those. The version magic is a separate
+/// check ([`same_magic`]).
+///
+/// ```
+/// use kmodkit::crc::{self, Verdict};
+/// use kmodkit::{Symvers, VersionEntry};
+///
+/// let kernel = Symvers::parse("0x11111111\tprintk\tvmlinux\tEXPORT_SYMBOL\t\n")?;
+/// // From a module this is `Module::imports`.
+/// let imports = [
+///     VersionEntry { crc_word: 0x2222_2222, name: b"printk", unterminated: false },
+///     VersionEntry { crc_word: 0x3333_3333, name: b"gone", unterminated: false },
+/// ];
+/// let explanation = crc::explain(&imports, &kernel);
+/// assert!(matches!(explanation.findings[0].verdict, Verdict::Mismatch { .. }));
+/// assert_eq!(explanation.findings[1].verdict, Verdict::NotExported);
+/// assert_eq!(explanation.mismatches().count(), 1);
+/// # Ok::<(), kmodkit::Error>(())
+/// ```
 ///
 /// Each distinct name is judged by its first table entry, as `check_version` does. An entry whose CRC word does not fit 32
 /// bits never equals a CRC and is a mismatch.

@@ -10,6 +10,17 @@
 //! [`Module::exports`] reads the export tables of an x86-64 or `AArch64` module (name, namespace, CRC, GPL flag and
 //! where the value is). It has been checked against synthetic modules and against the 924 modules of a 6.6 x86-64
 //! kernel (`docs/real-exports.md`); [`Module::this_module_name`] reads the module's own name.
+//!
+//! # Where to start
+//!
+//! | Task | Entry point |
+//! |---|---|
+//! | Read an uncompressed `.ko`: modinfo, imports, exports | [`Module::parse`] |
+//! | Read a `.ko.gz`, `.ko.xz` or `.ko.zst` | [`compress::plain_module`], then [`Module::parse`] |
+//! | Explain CRC mismatches | [`Module::imports`], [`Symvers::parse`], [`crc::explain`] |
+//! | Look up `modules.*.bin` | [`index_bin::Index`] |
+//! | Read the `depmod` text files | [`index`] |
+//! | Built-in modules | [`BuiltinModinfo`], [`builtin`] |
 
 pub mod builtin;
 mod bytes;
@@ -43,3 +54,8 @@ pub use versions::{ExtVersion, VersionEntry, Versions};
 pub const fn name() -> &'static str {
     env!("CARGO_PKG_NAME")
 }
+
+/// Compiles the README's examples with the doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

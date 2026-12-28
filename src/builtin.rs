@@ -87,7 +87,8 @@ impl<'a> BuiltinModinfo<'a> {
     }
 
     /// The strings of one module as a [`ModInfo`], so the typed accessors work on them; `None` when the file has none.
-    /// The name is compared exactly as written.
+    /// The name is compared exactly as written. It is the prefix of each string, so [`ModInfo::name`] has a value only
+    /// if the file also carries a `name=` string for the module.
     #[must_use]
     pub fn module(&self, name: &str) -> Option<ModInfo<'a>> {
         let entries: Vec<_> = self

@@ -108,7 +108,7 @@ pub enum Value<'a> {
     Undefined(&'a [u8]),
 }
 
-/// One exported symbol.
+/// One exported symbol of a `.ko`. A line of `Module.symvers` is [`crate::symvers::Export`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Export<'a> {

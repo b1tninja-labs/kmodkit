@@ -48,7 +48,7 @@ impl Compression {
     }
 }
 
-/// A decompressor the caller supplies; this crate ships none.
+/// A decompressor the caller supplies; this crate ships none. See [`plain_module`] for an example.
 pub trait Decompressor {
     /// Decompresses `input`, which is in `format`. An implementation should stop at `max_output` bytes and fail.
     ///
@@ -60,6 +60,26 @@ pub trait Decompressor {
 
 /// Returns the module's ELF bytes: borrowed when `data` is not compressed, otherwise what `d` produces (checked
 /// against `max_output` again here, so a careless decompressor cannot hand back more).
+///
+/// The format is taken from the leading bytes, not from a file name. `max_output` applies to decompressed output only:
+/// uncompressed input is returned as it is, whatever its length and whether or not it is ELF. The second check happens
+/// after `d` returns, so `d` must enforce the limit itself to bound memory.
+///
+/// ```
+/// use kmodkit::{Compression, Decompressor, Error, compress};
+///
+/// struct Fake;
+/// impl Decompressor for Fake {
+///     fn decompress(&self, format: Compression, _input: &[u8], _max: usize) -> Result<Vec<u8>, Error> {
+///         assert_eq!(format, Compression::Zstd);
+///         Ok(b"\x7fELF...".to_vec()) // a real one calls a zstd library
+///     }
+/// }
+///
+/// let out = compress::plain_module(&[0x28, 0xB5, 0x2F, 0xFD, 0], &Fake, 1 << 20)?;
+/// assert!(out.starts_with(b"\x7fELF"));
+/// # Ok::<(), Error>(())
+/// ```
 ///
 /// # Errors
 ///
