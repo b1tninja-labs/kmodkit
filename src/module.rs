@@ -24,7 +24,7 @@ pub enum Warning {
     HalfExtendedVersions,
 }
 
-/// An opened module.
+/// An opened module. It borrows the bytes given to [`Module::parse`].
 #[derive(Debug, Clone)]
 pub struct Module<'a> {
     /// The bytes the ELF was read from: the file without its signature trailer, which are the bytes a signature covers.
@@ -35,7 +35,8 @@ pub struct Module<'a> {
     pub signature: Option<Signature<'a>>,
     /// `.modinfo`, when present.
     pub modinfo: Option<ModInfo<'a>>,
-    /// `__versions`, when present with `SHF_ALLOC` set.
+    /// `__versions`, when present with `SHF_ALLOC` set. To get the imports, use [`Module::imports`], which also
+    /// covers the extended table.
     pub versions: Option<Versions<'a>>,
     /// The extended version pairs, when both sections are present.
     pub ext_versions: Option<Vec<ExtVersion<'a>>>,
@@ -81,6 +82,9 @@ impl<'a> Module<'a> {
 
     /// The import CRCs a current kernel compares: the extended pairs when present (read from v6.14 on), else
     /// `__versions`. An older kernel reads [`Module::versions`] only. `None` when the module has neither.
+    ///
+    /// Only symbols with a CRC entry are listed: `None` does not mean that the module imports nothing (a kernel built
+    /// without MODVERSIONS records no table).
     #[must_use]
     pub fn imports(&self) -> Option<Vec<VersionEntry<'a>>> {
         match &self.ext_versions {
@@ -97,7 +101,19 @@ impl<'a> Module<'a> {
         }
     }
 
-    /// Opens an uncompressed `.ko`. A compressed file goes through [`crate::compress::plain_module`] first.
+    /// Opens an uncompressed `.ko`. A compressed file goes through [`crate::compress::plain_module`] first; passed
+    /// here directly it is [`Error::BadMagic`].
+    ///
+    /// ```no_run
+    /// let ko = std::fs::read("foo.ko")?;
+    /// let m = kmodkit::Module::parse(&ko)?;
+    /// println!("{:?}", m.modinfo.as_ref().and_then(|i| i.license()));
+    /// println!("{} imports with a CRC", m.imports().map_or(0, |i| i.len()));
+    /// for e in &m.exports()?.entries {
+    ///     println!("{}", String::from_utf8_lossy(e.name));
+    /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     ///
     /// # Errors
     ///
