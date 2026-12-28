@@ -643,6 +643,39 @@ fn exports_shared_name_output_cap() {
     assert_eq!(read(&small).unwrap().entries.len(), 100);
 }
 
+/// An undefined value symbol's name is scanned once per export, so it counts against the cap too.
+#[test]
+fn exports_undefined_value_name_is_counted() {
+    let long = "u".repeat(4_000);
+    let f = ALL[0];
+    let entries = 3_000_usize;
+    let mut o = Obj {
+        machine: 62,
+        secs: vec![
+            ("__ksymtab", vec![0; 12 * entries]),
+            ("__ksymtab_strings", b"a\0".to_vec()),
+        ],
+        relas: vec![("__ksymtab", Vec::new())],
+        syms: Vec::new(),
+    };
+    let strings = o.sym("", 3, Shn::Sec("__ksymtab_strings"), 0);
+    let undefined = o.sym(&long, 1, Shn::Undef, 0);
+    for i in 0..entries as u64 {
+        for field in 0..3 {
+            o.rela("__ksymtab").push(Rela {
+                offset: 12 * i + 4 * field,
+                sym: if field == 0 { undefined } else { strings },
+                kind: 2,
+                addend: 0,
+            });
+        }
+    }
+    assert_eq!(
+        read(&o.file(f)).unwrap_err(),
+        Error::TooLarge("export string work")
+    );
+}
+
 /// A module of `entries` exports whose name and namespace fields all point at one 4,000-byte string.
 fn one_string(entries: usize) -> Vec<u8> {
     let f = ALL[0];

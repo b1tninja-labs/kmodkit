@@ -193,10 +193,14 @@ impl<'a> Reader<'_, 'a> {
         }
         let symbol = symbols.get(self.elf, r.symbol)?;
         match symbol.place {
-            Place::Undefined => Ok(Field {
-                value: Value::Undefined(symbols.name(&symbol, MAX_NAME)?),
-                string: None,
-            }),
+            Place::Undefined => {
+                let name = symbols.name(&symbol, MAX_NAME)?;
+                self.charge(name.len() + 1)?;
+                Ok(Field {
+                    value: Value::Undefined(name),
+                    string: None,
+                })
+            }
             Place::Absolute => absolute(symbol.value.wrapping_add_signed(r.addend)),
             Place::Section(index) => {
                 let head = &self.elf.sections()[index];
@@ -218,6 +222,16 @@ impl<'a> Reader<'_, 'a> {
         }
     }
 
+    /// Counts `bytes` of string scanning against [`MAX_STRING_WORK`].
+    fn charge(&self, bytes: usize) -> Result<()> {
+        let work = self.work.get().saturating_add(bytes);
+        if work > MAX_STRING_WORK {
+            return Err(Error::TooLarge("export string work"));
+        }
+        self.work.set(work);
+        Ok(())
+    }
+
     /// A NUL-terminated string of at most [`MAX_NAME`] bytes.
     fn string(&self, index: usize, offset: u64) -> Result<&'a [u8]> {
         let bytes = self.elf.section_bytes(&self.elf.sections()[index])?;
@@ -227,14 +241,7 @@ impl<'a> Reader<'_, 'a> {
             .ok_or(Error::Invalid("string outside __ksymtab_strings"))?;
         let window = &rest[..rest.len().min(MAX_NAME + 1)];
         let end = window.iter().position(|&b| b == 0);
-        let work = self
-            .work
-            .get()
-            .saturating_add(end.map_or(window.len(), |e| e + 1));
-        if work > MAX_STRING_WORK {
-            return Err(Error::TooLarge("export string work"));
-        }
-        self.work.set(work);
+        self.charge(end.map_or(window.len(), |e| e + 1))?;
         match end {
             Some(end) => Ok(&window[..end]),
             None if window.len() > MAX_NAME => Err(Error::TooLarge("export name")),
