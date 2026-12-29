@@ -1,5 +1,6 @@
 //! One `.ko` opened: the signature trailer split off, the ELF read, and the module sections located.
 
+use crate::compress::Compression;
 use crate::elf::{ET_REL, Elf};
 use crate::error::{Error, Result};
 use crate::exports::{self, Exports};
@@ -102,7 +103,7 @@ impl<'a> Module<'a> {
     }
 
     /// Opens an uncompressed `.ko`. A compressed file goes through [`crate::compress::plain_module`] first; passed
-    /// here directly it is [`Error::BadMagic`].
+    /// here directly it is [`Error::Compressed`].
     ///
     /// ```no_run
     /// let ko = std::fs::read("foo.ko")?;
@@ -120,6 +121,9 @@ impl<'a> Module<'a> {
     /// Any error of the ELF, signature, `.modinfo` and version readers; [`Error::Invalid`] when the file is not
     /// `ET_REL` or has more than one `.modinfo` (the loader's rule: "Only one .modinfo section must exist").
     pub fn parse(file: &'a [u8]) -> Result<Self> {
+        if let Some(format) = Compression::sniff(file) {
+            return Err(Error::Compressed(format));
+        }
         let signature = sig::find(file)?;
         let image = signature.as_ref().map_or(file, |s| &file[..s.signed_len]);
         let elf = Elf::parse(image)?;

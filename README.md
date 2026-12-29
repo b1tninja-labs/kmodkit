@@ -85,7 +85,7 @@ incomplete, say it lacks another out-of-tree module's exports), and so can the v
 
 ### Compressed modules
 
-`Module::parse` does not decompress: given a `.ko.zst`, `.ko.xz` or `.ko.gz` it fails with "bad magic: ELF". This crate ships
+`Module::parse` does not decompress: given a `.ko.zst`, `.ko.xz` or `.ko.gz` it fails with `Error::Compressed`, naming the format. This crate ships
 no decompressor; implement `Decompressor` with the library of your choice and pass the file through `compress::plain_module`,
 which returns uncompressed input unchanged.
 

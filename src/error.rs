@@ -2,6 +2,8 @@
 
 use core::fmt;
 
+use crate::compress::Compression;
+
 /// Why a read was refused. Hostile input produces one of these, never a panic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -20,6 +22,8 @@ pub enum Error {
     BadLine(usize, &'static str),
     /// The caller's decompressor refused the input.
     Decompress(&'static str),
+    /// A compressed module was given where its ELF bytes are needed; see [`crate::compress::plain_module`].
+    Compressed(Compression),
 }
 
 impl fmt::Display for Error {
@@ -32,6 +36,14 @@ impl fmt::Display for Error {
             Self::Unsupported(w) => write!(f, "unsupported: {w}"),
             Self::BadLine(n, w) => write!(f, "line {n}: {w}"),
             Self::Decompress(w) => write!(f, "decompress: {w}"),
+            Self::Compressed(c) => {
+                let name = match c {
+                    Compression::Gzip => "gzip",
+                    Compression::Xz => "xz",
+                    Compression::Zstd => "zstd",
+                };
+                write!(f, "{name}-compressed module: decompress it first")
+            }
         }
     }
 }

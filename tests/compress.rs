@@ -76,3 +76,19 @@ fn compress_seam() {
         Error::TooLarge("decompressed module")
     );
 }
+
+#[test]
+fn parse_names_the_compression_of_a_compressed_module() {
+    for (head, format, name) in [
+        (&[0x1F, 0x8B, 8, 0][..], Compression::Gzip, "gzip"),
+        (&[0xFD, b'7', b'z', b'X', b'Z', 0], Compression::Xz, "xz"),
+        (&[0x28, 0xB5, 0x2F, 0xFD], Compression::Zstd, "zstd"),
+    ] {
+        let err = kmodkit::Module::parse(head).unwrap_err();
+        assert_eq!(err, kmodkit::Error::Compressed(format));
+        assert_eq!(
+            err.to_string(),
+            format!("{name}-compressed module: decompress it first")
+        );
+    }
+}
