@@ -154,7 +154,7 @@ three of them in the string splitter `modinfo.parse` now shares with `modinfo.bu
 | review fixes 2 (2026-12-16) | equal priorities not reversed; wildcard key byte not followed as an edge; a value reached twice kept twice; children visited high byte first; string-scan work cap removed |
 | review fixes (2026-12-13) | repeated import not shadowed; `SHF_ALLOC` ignored; extended table ignored by `imports`; alias split at the first space; `parse_symbols` line number counts aliases only; v4.19 or v5.4 `Module.symvers` order refused |
 
-The JSON and plan rows were checked on 2027-01-01: 28 mutations of `src/plan.rs`, `src/json.rs` and `parse_softdep`,
+The JSON and plan rows were checked on 2027-01-01: 30 mutations of `src/plan.rs`, `src/json.rs` and `parse_softdep`,
 each caught by a failing test. One survived at first (the asked-for alias string not normalised) and
 `plan_modalias` was given the case that catches it.
 
