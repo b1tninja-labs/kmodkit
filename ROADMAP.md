@@ -103,6 +103,12 @@ None were downloaded; the tests build their modules in code. Each is a file the 
 | [ok] | `real.sig`: [real input] A real signed module's trailer reads, and its signed length is what `sign-file` hashed: 20 real modules (5 440 B to 18.3 MB) signed by `sign-file.c` itself (v6.12 and v7.3, RSA sha256/sha512, EC sha384/sha512; 100 files), 0 differences; the signed bytes equal the unsigned module, OpenSSL verifies the CMS over them and fails over one byte more or less; 111 corrupted files agree with the kernel's own `mod_check_sig` compiled unmodified. Our own throwaway key, not a distribution's signing flow or chain; kmodkit verifies nothing (R3, partly) (M4) | inputs R3; docs/real-sig.md | ignored `real_sig::real_sig`; `real_sig_regress` |
 | [ok] | `real.compressed`: [real input] Real `.ko.xz`, `.ko.zst` and `.ko.gz` are sniffed and decompress, through a caller's decompressor, to the same ELF: 4 727 variants of all 924 modules made with the kernel's own compression settings (`Makefile.modinst` v6.12/v7.3) plus 29 other settings; sniff right on all, 4 134 kmod-loadable variants byte-identical, a cap one byte short refused on 2 772. Compressed by us with the same tools, not by a distribution's build, and not signed then compressed (R4, partly) (M4) | inputs R4; docs/real-compressed.md | ignored `real_compressed::*`; `compress_shapes` |
 | [ok] | `real.index`: [real input] A real `modules.dep`, `modules.alias`, `modules.symbols`, their `.bin` forms, `modules.builtin` (+ `.bin`, `.alias.bin`) and `modules.builtin.modinfo` from one 6.6.87.2 kernel: 0 refused lines, 54 388 alias lookups, 12 135 symbol lookups and 435 built-in lookups equal libkmod's answers, order included. One kernel; no compressed paths, `updates`, `depmod.d` overrides or distribution other than Arch (R5) (M4) | inputs R5; docs/real-index.md | ignored `real_index::*` |
+| [ok] | `index.softdep`: [parse] `modules.softdep` text: `softdep <module>` and words, split at `pre:` and `post:`, bare words kept apart, `#` and blank lines skipped, anything else refused with its number. The format is observed, not described (unconfirmed) | docs/facts-modules.md §13; docs/sources.md "Soft dependencies" | `plan::softdep_text` |
+| [ok] | `plan.order`: [parse] Names (`-` and `_` alike), built-ins and unknown requests; the closure over `modules.dep` lines with every module after what its line lists, whatever the order within it; a cycle refused; soft dependencies added, ordered where that contradicts nothing, missing ones reported | docs/facts-modules.md §9, §13 | `plan::plan_load_order`, `plan::plan_builtin_and_unknown`, `plan::plan_softdeps`, `plan::plan_softdep_against_dependencies`, `plan::plan_cycle` |
+| [ok] | `plan.alias`: [parse] A device's alias string against the `modules.alias` patterns, normalised on both sides; every match counts; a match that names neither a module nor a built-in is refused | docs/facts-modules.md §12, §13 | `plan::plan_modalias` |
+| [ok] | `plan.hostile`: [parse] Paths that leave the folder, duplicate names, dependencies without a line, caps on modules, requests, soft dependencies and matching work; no recursion; no unbounded backtracking | AGENTS.md invariants | `plan::plan_refusals`, `plan::plan_hostile` |
+| [ok] | `cli.info-json`: [parse] `kmodkit info --json FILE...`: one line a file, escaped and bounded, a refusal per file with exit 1, usage 2 | `initrdkit` `docs/creation.md`, "The command contract" | `cli_json::cli_info_json`, `cli_json::cli_info_json_name_from_struct_module`, `cli_json::cli_info_json_refusals`, `cli_json::cli_info_json_line_is_bounded`, `cli_json::cli_json_usage` |
+| [ok] | `cli.plan-json`: [parse] `kmodkit plan --json --dir DIR`: reads only the four index files, regular files of at most 32 MiB, `modules.dep` required | `initrdkit` `docs/creation.md`, "The command contract" | `cli_json::cli_plan_json`, `cli_json::cli_plan_json_only_dep_is_needed`, `cli_json::cli_plan_json_refusals` |
 
 ## Mutation record
 
@@ -148,6 +154,10 @@ three of them in the string splitter `modinfo.parse` now shares with `modinfo.bu
 | review fixes 2 (2026-12-16) | equal priorities not reversed; wildcard key byte not followed as an edge; a value reached twice kept twice; children visited high byte first; string-scan work cap removed |
 | review fixes (2026-12-13) | repeated import not shadowed; `SHF_ALLOC` ignored; extended table ignored by `imports`; alias split at the first space; `parse_symbols` line number counts aliases only; v4.19 or v5.4 `Module.symvers` order refused |
 
+The JSON and plan rows were checked on 2027-01-01: 28 mutations of `src/plan.rs`, `src/json.rs` and `parse_softdep`,
+each caught by a failing test. One survived at first (the asked-for alias string not normalised) and
+`plan_modalias` was given the case that catches it.
+
 ## What `vmlinuxkit` should be told
 
 Two facts it owns that this crate's source reading found are out of step with its `docs/facts-kallsyms.md` §2.4 to §2.5:
@@ -155,6 +165,16 @@ Two facts it owns that this crate's source reading found are out of step with it
 `KSYMTAB_*` emission moved to modpost at v6.5; (2) from **v7.1** there is no `___ksymtab_gpl` / `___kcrctab_gpl` input section and a
 `___kflagstab+NAME` byte per symbol carries `KSYM_FLAG_GPL_ONLY` (`1 << 0`), so a v7.1 `vmlinux` has `__kflagstab` and no `_gpl`
 tables. Details and evidence: `docs/sources.md`, "Version boundaries found".
+
+## Real module folders for `plan` and `info --json` (2027-01-01)
+
+Read in place, not copied or committed: 22 Alpine module folders (kernels 4.4 to 7.3, several architectures) on the
+development machine. Every module of every folder planned by name: no refusal, and each load order puts every module after
+everything its `modules.dep` line lists. 200 alias strings a folder, made from its own patterns, all resolved. In the 12
+folders with uncompressed modules, `info --json` read 17 532 modules with no refusal and its `softdep` values equal
+`modules.softdep`. The folders had been unpacked on a case-insensitive file system, so pairs such as `xt_rateest` and
+`xt_RATEEST` hold one file; those are the only names that differ from the file name. Nothing was compared with
+`modprobe`'s own answer, which no tool here gives.
 
 ## Real-module runs (2026-12-16)
 

@@ -1,4 +1,5 @@
-//! The text files `depmod` writes (`docs/facts-modules.md` §9): `modules.dep`, `modules.alias`, `modules.symbols`.
+//! The text files `depmod` writes (`docs/facts-modules.md` §9, §13): `modules.dep`, `modules.alias`, `modules.symbols`
+//! and `modules.softdep`.
 //!
 //! The man page calls the text format human-only and subject to change, so these readers report the lines they cannot
 //! read instead of guessing.
@@ -93,4 +94,56 @@ pub fn parse_symbols(text: &str) -> Result<Vec<AliasLine<'_>>> {
             Ok(l)
         })
         .collect()
+}
+
+/// One `modules.softdep` line: what a module asks to have loaded around it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoftDep<'a> {
+    /// The module that asks.
+    pub module: &'a str,
+    /// Names after `pre:`.
+    pub pre: Vec<&'a str>,
+    /// Names after `post:`.
+    pub post: Vec<&'a str>,
+    /// Words ahead of any `pre:` or `post:`. Real files have them; what `modprobe` does with them is not known here.
+    pub other: Vec<&'a str>,
+}
+
+/// Parses `modules.softdep`: `softdep <module>` and words, of which `pre:` and `post:` start a list; `#` comments and
+/// blank lines are skipped. The format is taken from real files and the `modprobe.d` form (`docs/facts-modules.md`
+/// §13), not from a description of the file.
+///
+/// # Errors
+///
+/// [`Error::BadLine`] for any other line.
+pub fn parse_softdep(text: &str) -> Result<Vec<SoftDep<'_>>> {
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let mut words = line.split_ascii_whitespace();
+        let first = words.next();
+        if first.is_none() || line.starts_with('#') {
+            continue;
+        }
+        let Some(module) = words.next().filter(|_| first == Some("softdep")) else {
+            return Err(Error::BadLine(i + 1, "not `softdep <module> ...`"));
+        };
+        let mut dep = SoftDep {
+            module,
+            pre: Vec::new(),
+            post: Vec::new(),
+            other: Vec::new(),
+        };
+        let mut post = None;
+        for word in words {
+            match (word, post) {
+                ("pre:", _) => post = Some(false),
+                ("post:", _) => post = Some(true),
+                (_, Some(false)) => dep.pre.push(word),
+                (_, Some(true)) => dep.post.push(word),
+                (_, None) => dep.other.push(word),
+            }
+        }
+        out.push(dep);
+    }
+    Ok(out)
 }

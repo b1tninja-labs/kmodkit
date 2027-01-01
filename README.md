@@ -154,8 +154,30 @@ kmodkit info foo.ko
 kmodkit explain foo.ko Module.symvers
 ```
 
+### JSON, for other programs
+
+```sh
+kmodkit info --json a.ko b.ko
+kmodkit plan --json --dir /path/to/lib/modules/6.1.0 --module ext4 --modalias 'pci:v00008086d...'
+```
+
+UTF-8, one object to a line, each with `"format":1`. Exit 0 when every input was read, 1 when one was refused (its line is
+`{"format":1,"path":...,"error":...}`), 2 for a usage error.
+
+`info` writes a line for each uncompressed module: `path`, `class` (32 or 64), `endian` (`little` or `big`), `machine`
+(the ELF number), `name` (the modinfo tag, else the name in `struct module`; or null), `vermagic` (or null), `depends`
+(the names of the comma lists), `softdep`, `firmware` and `alias` (the modinfo values in file order). A value that is not
+UTF-8 in one of these, or a line over 8 MiB, refuses the file.
+
+`plan` writes one line: `modules` (objects with `name` and `path`, in load order), `builtin`, `unknown` (requests that
+matched nothing, as given) and `softdep_missing`. It reads `modules.dep` (required), `modules.alias`, `modules.builtin`
+and `modules.softdep` in the folder, each a regular file of at most 32 MiB, and no module file. Paths in `modules.dep`
+must be relative and stay inside the folder; whether a link on disk leads out is for whoever opens the module. A
+`--modalias` is matched against `modules.alias` only, so a device served by a built-in driver alone is `unknown`. Soft
+dependencies are read as `docs/facts-modules.md` §13 says, which is observation and not a specification.
+
 `explain` exits 1 on a CRC mismatch, 2 on a usage, read or parse error, and 0 otherwise (also when symbols are not exported or the
-module has no version table). Read-only; uncompressed modules only.
+module has no version table). All commands are read-only; `info` and `explain` take uncompressed modules only.
 
 ## Read
 

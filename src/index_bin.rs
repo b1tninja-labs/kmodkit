@@ -373,6 +373,14 @@ impl<'a> Index<'a> {
     }
 }
 
+/// [`matches`] for a caller with its own budget: the steps taken are added to `spent`.
+pub(crate) fn fnmatch(pattern: &[u8], text: &[u8], spent: &mut u64) -> Result<bool> {
+    let mut budget = Budget::default();
+    let hit = matches(pattern, text, &mut budget);
+    *spent = spent.saturating_add(budget.work as u64);
+    hit
+}
+
 /// `fnmatch` with no flags in the POSIX locale. It backtracks to the last `*` only, so the cost is at most the product of
 /// the two lengths (times a bracket's length), and every step is charged.
 fn matches(pattern: &[u8], text: &[u8], budget: &mut Budget) -> Result<bool> {

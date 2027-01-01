@@ -111,6 +111,17 @@ symbol and relocation entry layouts were read from the gABI sections above and c
 Pattern matching in the wildcard lookup: POSIX.1-2024, XCU §2.14 and XBD §9.3.5, read on 2026-12-13 through the
 `primarysource` `posix_*` tools.
 
+## Soft dependencies (2027-01-01)
+
+Read through the `primarysource` MCP server. Searches of its `man`, `linuxsrc` and `zim` collections found no
+`modprobe.d(5)` page and no `depmod` source, so the file format of `modules.softdep` has no described source here.
+
+| Citation | Used for |
+|---|---|
+| `linuxdoc:networking/bonding@ffc253263a13` §2.7 ("8.2 Ethernet Device Renaming") | `softdep <module> pre: <names>` in `modprobe.d`, loaded before the module |
+| `linuxdoc:driver-api/rapidio/rapidio@ffc253263a13` §1.12 | the same, with `post:` |
+| Real Alpine `modules.softdep` files on the development machine (observation, not a specification) | the line shape, bare names and alias names (`docs/facts-modules.md` §13) |
+
 ## Cross-references (one owner per fact)
 
 | Fact | Owner | Where |
@@ -153,7 +164,8 @@ present among those probed; a neighbouring tag listed as "unchecked" was not rea
 - **Export tables of machines other than x86-64 and AArch64** (refused as unsupported).
 - **`struct module` beyond `state`, `list`, `name`.** The remainder depends on the kernel's `.config` (the head has an
   optional `build_id`). Offsets of `init` and `exit` are not derivable from the header alone.
-- **`depmod.d`, `modprobe.d`, `modules.order`, `modules.softdep`, `modules.devname`, `modules.builtin.ranges`.**
+- **`depmod.d`, `modprobe.d`, `modules.order`, `modules.devname`, `modules.weakdep`, `modules.builtin.ranges`**, and any
+  description of `modules.softdep` (observed only, above).
 - **MODULE_DEVICE_TABLE output** (`file2alias.c` generates `alias` strings from device ID tables). The sections are not parsed;
   the finished `alias=` strings in `.modinfo` are.
 - Whether kernels before v4.19 have the same `.modinfo` and `__versions` layout: not read.

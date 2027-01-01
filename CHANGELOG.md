@@ -2,6 +2,9 @@
 
 ## 0.1.0 (not yet tagged)
 
+- JSON commands (2027-01-01): `kmodkit info --json FILE...` and `kmodkit plan --json --dir DIR`, for `initrdkit`;
+  `plan::plan` (load order from `modules.dep`, `modules.alias`, `modules.builtin`, `modules.softdep`) and
+  `index::parse_softdep`. A command line argument that is not Unicode is now a usage error, not a panic.
 - M0 (2026-12-05): sources recorded in `docs/sources.md` with kernel tags v4.19, v5.4, v6.4, v6.5, v6.12 and v7.3 and kmod
   v34.4, version boundaries pinned, layout facts in `docs/facts-modules.md`, `ROADMAP.md` (35 rows at that date).
 - M1 and M2 (2026-12-05): `Module::parse` (ET_REL ELF, signature trailer split, `.modinfo`, `__versions`, extended versions),

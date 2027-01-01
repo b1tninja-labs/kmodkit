@@ -1,4 +1,5 @@
-//! `kmodkit`: print what a `.ko` says, or explain version mismatches against a `Module.symvers`. Read-only.
+//! `kmodkit`: print what a `.ko` says, explain version mismatches against a `Module.symvers`, or, as JSON, describe
+//! modules and plan what to load from a module folder. Read-only.
 
 use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
@@ -6,7 +7,9 @@ use std::process::ExitCode;
 
 use kmodkit::{Module, Symvers, crc};
 
-const USAGE: &str = "usage: kmodkit info <module.ko>\n       kmodkit explain <module.ko> <Module.symvers>\n       kmodkit --version\n(uncompressed modules only)";
+mod json;
+
+const USAGE: &str = "usage: kmodkit info <module.ko>\n       kmodkit explain <module.ko> <Module.symvers>\n       kmodkit info --json <module.ko>...\n       kmodkit plan --json --dir <moduledir> [--module <name>]... [--modalias <string>]...\n       kmodkit --version\n(uncompressed modules only)";
 
 /// Files larger than this are refused before being read.
 const MAX_FILE: u64 = 256 << 20;
@@ -20,17 +23,24 @@ macro_rules! say {
     };
 }
 
-fn read(path: &str) -> Result<Vec<u8>, String> {
+/// The whole of an open file, refused above `max` bytes. The error does not name the file.
+fn read_bounded(file: std::fs::File, max: u64) -> Result<Vec<u8>, String> {
     // The size is not trusted: a pipe or a `/proc` file reports none, so the read itself is bounded.
-    let file = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
     let mut data = Vec::new();
-    file.take(MAX_FILE + 1)
+    file.take(max + 1)
         .read_to_end(&mut data)
-        .map_err(|e| format!("{path}: {e}"))?;
-    if data.len() as u64 > MAX_FILE {
-        return Err(format!("{path}: larger than {MAX_FILE} bytes"));
+        .map_err(|e| e.to_string())?;
+    if data.len() as u64 > max {
+        return Err(format!("larger than {max} bytes"));
     }
     Ok(data)
+}
+
+fn read(path: &str) -> Result<Vec<u8>, String> {
+    std::fs::File::open(path)
+        .map_err(|e| e.to_string())
+        .and_then(|f| read_bounded(f, MAX_FILE))
+        .map_err(|e| format!("{path}: {e}"))
 }
 
 fn show(v: Option<&str>) -> &str {
@@ -143,8 +153,30 @@ fn explain(ko: &str, symvers: &str, out: &mut String) -> Result<bool, String> {
     Ok(!bad)
 }
 
+fn usage() -> ExitCode {
+    eprintln!("{USAGE}");
+    ExitCode::from(2)
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // `args` would panic on an argument that is not Unicode.
+    let Ok(args) = std::env::args_os()
+        .skip(1)
+        .map(std::ffi::OsString::into_string)
+        .collect::<Result<Vec<String>, _>>()
+    else {
+        return usage();
+    };
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["info", "--json", files @ ..] => return json::info(files).unwrap_or_else(usage),
+        ["plan", "--json", rest @ ..] => return json::plan(rest).unwrap_or_else(usage),
+        _ => {}
+    }
     let mut out = String::new();
     let r = match args
         .iter()
@@ -162,10 +194,7 @@ fn main() -> ExitCode {
             let _ = writeln!(out, "{USAGE}");
             Ok(true)
         }
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::from(2);
-        }
+        _ => return usage(),
     };
     // A reader that went away (`| head`) is not an error of ours.
     match std::io::stdout().lock().write_all(out.as_bytes()) {

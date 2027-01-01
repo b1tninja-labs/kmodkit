@@ -20,6 +20,7 @@
 //! | Explain CRC mismatches | [`Module::imports`], [`Symvers::parse`], [`crc::explain`] |
 //! | Look up `modules.*.bin` | [`index_bin::Index`] |
 //! | Read the `depmod` text files | [`index`] |
+//! | Order what to load from a module folder | [`plan::plan`] |
 //! | Built-in modules | [`BuiltinModinfo`], [`builtin`] |
 
 pub mod builtin;
@@ -33,6 +34,7 @@ pub mod index;
 pub mod index_bin;
 pub mod modinfo;
 pub mod module;
+pub mod plan;
 pub mod sig;
 mod symtab;
 pub mod symvers;

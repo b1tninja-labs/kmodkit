@@ -185,6 +185,8 @@ From `tools/depmod.c` v34.4:
 - `modules.weakdep`: comment, then `weakdep <modname> <value>`.
 - the `.bin` files are a trie, described in §12.
 
+`modules.softdep` is read too: see §13.
+
 ## 10. Why a loader says "disagrees about version of symbol"
 
 Module `M` imports `S` and carries `S: crc_m` in `__versions`. The running kernel exports `S` with `crc_k` in its `__kcrctab`
@@ -263,3 +265,27 @@ their nested brackets, so it cannot write them.
 **Alias normalisation** (`alias_normalize`, `shared/util.c`): `depmod` stores, and `modprobe` asks for, an alias with each
 `-` outside `[...]` turned into `_`; a `]` with no `[` before it, or a `[` never closed, is an error. `modules.symbols.bin`
 keys are written without this step.
+
+## 13. `modules.softdep`, and what `plan` assumes
+
+**No description of the file was read.** The Linux man-pages corpus of `primarysource` has no `modprobe.d(5)` and no kmod
+page, and `depmod.c`'s writer of this file was not read. What is used:
+
+- The `modprobe.d` form `softdep <module> pre: <names> post: <names>`, as the kernel documentation shows it
+  (`docs/sources.md`, "Soft dependencies").
+- Observation of real files: the `modules.softdep` files of 22 Alpine module folders on the development machine (kernels
+  4.4 to 7.3, several architectures), read on 2027-01-01. Each has a `#` comment line, then lines
+  `softdep <module> <words>`. In the 12 folders whose modules are uncompressed, the lines are exactly the modules'
+  `softdep=` modinfo values, one line each, under the module's name (17 532 modules read).
+  The words are `pre: names`, `post: names`, or **bare names with neither** (`softdep cifs gcm`, seen beside
+  `softdep cifs pre: aes`). A name can be an alias rather than a module (`pre: crc32c`).
+
+What `plan` does with it, each **unconfirmed** as `modprobe`'s behaviour:
+
+- Only `pre:` and `post:` names are soft dependencies; bare words are kept by `parse_softdep` and ignored by `plan`.
+- A name is a module of `modules.dep` (`-` and `_` alike), else a built-in, else every module whose `modules.alias`
+  pattern matches it, else reported as missing.
+- `pre:` loads before and `post:` after, unless that contradicts `modules.dep` or an earlier soft ordering.
+
+`modules.alias` patterns are matched as §12 reads `fnmatch`, with pattern and string normalised as there (that
+`modprobe` treats the text file as it treats `modules.alias.bin` is **unconfirmed**). `modules.weakdep` is not read.
