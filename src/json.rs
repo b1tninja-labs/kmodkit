@@ -202,13 +202,12 @@ fn plan_line(dir: &str, requests: &[Request<'_>]) -> Result<String, (String, Str
     let builtin = text("modules.builtin")?.unwrap_or_default();
     let builtin_modinfo = bytes("modules.builtin.modinfo")?.unwrap_or_default();
     let softdep = text("modules.softdep")?.unwrap_or_default();
-    let texts = Texts {
-        dep: &dep,
-        alias: &alias,
-        builtin: &builtin,
-        builtin_modinfo: &builtin_modinfo,
-        softdep: &softdep,
-    };
+    let mut texts = Texts::default();
+    texts.dep = &dep;
+    texts.alias = &alias;
+    texts.builtin = &builtin;
+    texts.builtin_modinfo = &builtin_modinfo;
+    texts.softdep = &softdep;
     let found = plan::plan(&texts, requests).map_err(|e| (at(e.file), e.message))?;
     render(&found).map_err(|e| (dir.to_string(), e))
 }

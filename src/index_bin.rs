@@ -51,6 +51,7 @@ pub const MAX_WORK: usize = 1 << 26;
 
 /// One value stored under a key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Value<'a> {
     /// Lower comes first; `depmod` writes the module's index in its directory scan (always 0 for built-in aliases).
     pub priority: u32,

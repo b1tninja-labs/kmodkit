@@ -5,6 +5,9 @@
 ### Breaking
 
 - `Compression`, `crc::Verdict` and `sig::Violation` are `#[non_exhaustive]`: a `match` on them needs a `_` arm.
+- Every public struct with public fields is `#[non_exhaustive]`: code outside the crate can no longer build one with a
+  struct literal, and a pattern needs `..`. Use `VersionEntry::new` for your own imports to `crc::explain`, and
+  `plan::Texts::default()` followed by setting its fields. `plan::Request` is `#[non_exhaustive]` too.
 - `Module::parse` on a gzip, xz or zstd file returns the new `Error::Compressed` with the format, not `BadMagic`.
 
 ### Added

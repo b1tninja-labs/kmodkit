@@ -27,6 +27,7 @@ pub enum Warning {
 
 /// An opened module. It borrows the bytes given to [`Module::parse`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Module<'a> {
     /// The bytes the ELF was read from: the file without its signature trailer, which are the bytes a signature covers.
     pub image: &'a [u8],

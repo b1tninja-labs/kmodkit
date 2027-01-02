@@ -8,6 +8,7 @@ use crate::error::{Error, Result};
 
 /// One `modules.dep` line: a module path and its sorted transitive dependencies.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DepLine<'a> {
     /// The module's path as installed (with its compression suffix, if any).
     pub path: &'a str,
@@ -42,6 +43,7 @@ pub fn parse_dep(text: &str) -> Result<Vec<DepLine<'_>>> {
 
 /// One `alias <pattern> <module>` line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AliasLine<'a> {
     /// The alias pattern (`pci:v...` or, in `modules.symbols`, `symbol:<name>`).
     pub pattern: &'a str,
@@ -98,6 +100,7 @@ pub fn parse_symbols(text: &str) -> Result<Vec<AliasLine<'_>>> {
 
 /// One `modules.softdep` line: what a module asks to have loaded around it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SoftDep<'a> {
     /// The module that asks.
     pub module: &'a str,

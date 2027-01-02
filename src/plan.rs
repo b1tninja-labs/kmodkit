@@ -13,13 +13,9 @@
 //! ```
 //! use kmodkit::plan::{Request, Texts, plan};
 //!
-//! let texts = Texts {
-//!     dep: "kernel/a.ko: kernel/b.ko\nkernel/b.ko:\n",
-//!     alias: "alias usb:v1D6B* a\n",
-//!     builtin: "",
-//!     builtin_modinfo: b"",
-//!     softdep: "",
-//! };
+//! let mut texts = Texts::default();
+//! texts.dep = "kernel/a.ko: kernel/b.ko\nkernel/b.ko:\n";
+//! texts.alias = "alias usb:v1D6B* a\n";
 //! let found = plan(&texts, &[Request::Modalias("usb:v1D6Bp0002")])?;
 //! let order: Vec<_> = found.modules.iter().map(|m| m.name.as_str()).collect();
 //! assert_eq!(order, ["b", "a"]);
@@ -52,7 +48,10 @@ pub const MAX_MATCH_WORK: u64 = 1 << 28;
 
 /// The contents of the five files; one that does not exist is empty (`modules.dep` must exist, which is the caller's to
 /// check).
-#[derive(Debug, Clone, Copy)]
+///
+/// Start from [`Default`], which is five empty files, and set the ones that exist.
+#[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct Texts<'a> {
     /// `modules.dep`.
     pub dep: &'a str,
@@ -68,6 +67,7 @@ pub struct Texts<'a> {
 
 /// Something asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Request<'a> {
     /// A module name; `-` and `_` are the same.
     Module(&'a str),
@@ -77,6 +77,7 @@ pub enum Request<'a> {
 
 /// One module of a plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Planned {
     /// The module name, with `_` for `-`.
     pub name: String,
@@ -86,6 +87,7 @@ pub struct Planned {
 
 /// The answer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Plan {
     /// What to load, in this order.
     pub modules: Vec<Planned>,
@@ -101,6 +103,7 @@ pub struct Plan {
 
 /// One firmware file a built-in module names.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Firmware {
     /// The built-in module, with `_` for `-`.
     pub module: String,
@@ -110,6 +113,7 @@ pub struct Firmware {
 
 /// Why a folder was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PlanError {
     /// The file at fault, such as `modules.dep`.
     pub file: &'static str,

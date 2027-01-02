@@ -24,6 +24,7 @@ pub enum Verdict<'a> {
 
 /// One import and its verdict.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Finding<'a> {
     /// The symbol name.
     pub name: &'a [u8],
@@ -35,6 +36,7 @@ pub struct Finding<'a> {
 
 /// The result of comparing a module's imports with an export list.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Explanation<'a> {
     /// One finding per distinct imported name, in the order of first appearance in the module's table.
     pub findings: Vec<Finding<'a>>,
@@ -64,8 +66,8 @@ impl<'a> Explanation<'a> {
 /// let kernel = Symvers::parse("0x11111111\tprintk\tvmlinux\tEXPORT_SYMBOL\t\n")?;
 /// // From a module this is `Module::imports`.
 /// let imports = [
-///     VersionEntry { crc_word: 0x2222_2222, name: b"printk", unterminated: false },
-///     VersionEntry { crc_word: 0x3333_3333, name: b"gone", unterminated: false },
+///     VersionEntry::new(b"printk", 0x2222_2222),
+///     VersionEntry::new(b"gone", 0x3333_3333),
 /// ];
 /// let explanation = crc::explain(&imports, &kernel);
 /// assert!(matches!(explanation.findings[0].verdict, Verdict::Mismatch { .. }));

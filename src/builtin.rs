@@ -8,6 +8,7 @@ use crate::modinfo::{Entry, MAX_ENTRIES, ModInfo, next_string};
 
 /// One `module.tag=value` string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BuiltinEntry<'a> {
     /// Everything before the first `.`.
     pub module: &'a [u8],

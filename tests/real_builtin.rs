@@ -4,19 +4,29 @@
 use kmodkit::BuiltinModinfo;
 use kmodkit::plan::{Request, Texts, plan};
 
+fn texts_of<'a>(
+    dep: &'a str,
+    alias: &'a str,
+    builtin: &'a str,
+    modinfo: &'a [u8],
+    softdep: &'a str,
+) -> Texts<'a> {
+    let mut texts = Texts::default();
+    texts.dep = dep;
+    texts.alias = alias;
+    texts.builtin = builtin;
+    texts.builtin_modinfo = modinfo;
+    texts.softdep = softdep;
+    texts
+}
+
 #[test]
 #[ignore = "needs KMODKIT_REAL_BUILTIN_DIR"]
 fn real_builtin_plan() {
     let dir = std::path::PathBuf::from(std::env::var_os("KMODKIT_REAL_BUILTIN_DIR").unwrap());
     let builtin = std::fs::read_to_string(dir.join("modules.builtin")).unwrap();
     let file = std::fs::read(dir.join("modules.builtin.modinfo")).unwrap();
-    let texts = Texts {
-        dep: "",
-        alias: "",
-        builtin: &builtin,
-        builtin_modinfo: &file,
-        softdep: "",
-    };
+    let texts = texts_of("", "", &builtin, &file, "");
     let parsed = BuiltinModinfo::parse(&file).unwrap();
     let (mut aliases, mut pci, mut firmware) = (0, 0, 0);
     for module in parsed.modules() {

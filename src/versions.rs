@@ -11,6 +11,7 @@ pub const MAX_VERSIONS: usize = 1 << 20;
 
 /// One `__versions` entry: the CRC the module was built against for an imported symbol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct VersionEntry<'a> {
     /// The `crc` word as stored, widened to 64 bits (the kernel compares the whole `unsigned long`).
     pub crc_word: u64,
@@ -20,7 +21,17 @@ pub struct VersionEntry<'a> {
     pub unterminated: bool,
 }
 
-impl VersionEntry<'_> {
+impl<'a> VersionEntry<'a> {
+    /// An entry for a name and CRC word that did not come from a parsed section.
+    #[must_use]
+    pub fn new(name: &'a [u8], crc_word: u64) -> Self {
+        Self {
+            crc_word,
+            name,
+            unterminated: false,
+        }
+    }
+
     /// The CRC when the word fits 32 bits (every well-formed entry).
     #[must_use]
     pub fn crc(&self) -> Option<u32> {
@@ -30,6 +41,7 @@ impl VersionEntry<'_> {
 
 /// A parsed `__versions` section.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Versions<'a> {
     /// The entries, in file order.
     pub entries: Vec<VersionEntry<'a>>,
@@ -85,6 +97,7 @@ impl<'a> Versions<'a> {
 
 /// One extended entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ExtVersion<'a> {
     /// The CRC.
     pub crc: u32,

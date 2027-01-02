@@ -7,6 +7,7 @@ pub const MAX_ENTRIES: usize = 1 << 20;
 
 /// One `tag=value` string; both parts are bytes because the kernel does not require UTF-8.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Entry<'a> {
     /// Everything before the first `=`.
     pub key: &'a [u8],

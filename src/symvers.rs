@@ -7,6 +7,7 @@ use crate::error::{Error, Result};
 /// One exported symbol, as a `Module.symvers` line lists it. `kmodkit::Export` at the crate root is the other type,
 /// [`crate::exports::Export`], read from a `.ko`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Export<'a> {
     /// The CRC.
     pub crc: u32,

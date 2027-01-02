@@ -42,6 +42,7 @@ impl Class {
 
 /// One section header, fields widened to 64 bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SectionHeader {
     /// `sh_name`, an index into the section-name string table.
     pub name: u32,

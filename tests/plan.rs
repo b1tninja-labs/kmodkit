@@ -6,6 +6,22 @@ use kmodkit::plan::{
 };
 use std::fmt::Write as _;
 
+fn texts_of<'a>(
+    dep: &'a str,
+    alias: &'a str,
+    builtin: &'a str,
+    modinfo: &'a [u8],
+    softdep: &'a str,
+) -> Texts<'a> {
+    let mut texts = Texts::default();
+    texts.dep = dep;
+    texts.alias = alias;
+    texts.builtin = builtin;
+    texts.builtin_modinfo = modinfo;
+    texts.softdep = softdep;
+    texts
+}
+
 const DEP: &str = "\
 kernel/fs/top.ko: kernel/lib/low-one.ko kernel/lib/mid.ko
 kernel/lib/mid.ko: kernel/lib/low-one.ko
@@ -29,16 +45,7 @@ alias onboard built_alias
 const BUILTIN: &str = "kernel/lib/built-in.ko\nkernel/drivers/built_alias.ko\n";
 
 fn run(softdep: &str, requests: &[Request<'_>]) -> Result<Plan, PlanError> {
-    plan(
-        &Texts {
-            dep: DEP,
-            alias: ALIAS,
-            builtin: BUILTIN,
-            builtin_modinfo: b"",
-            softdep,
-        },
-        requests,
-    )
+    plan(&texts_of(DEP, ALIAS, BUILTIN, b"", softdep), requests)
 }
 
 fn names(p: &Plan) -> Vec<&str> {
@@ -53,13 +60,7 @@ fn plan_load_order() {
     assert_eq!(p.modules[0].path, "kernel/lib/low-one.ko");
     let reversed = "a.ko: c.ko b.ko\nb.ko: c.ko\nc.ko:\n";
     for dep in [reversed, "c.ko:\nb.ko: c.ko\na.ko: b.ko c.ko\n"] {
-        let texts = Texts {
-            dep,
-            alias: "",
-            builtin: "",
-            builtin_modinfo: b"",
-            softdep: "",
-        };
+        let texts = texts_of(dep, "", "", b"", "");
         let p = plan(&texts, &[Request::Module("a")]).unwrap();
         assert_eq!(names(&p), ["c", "b", "a"]);
     }
@@ -183,13 +184,7 @@ fn plan_cycle() {
         "a.ko: a.ko\n",
         "a.ko: b.ko\nb.ko: c.ko\nc.ko: a.ko\n",
     ] {
-        let texts = Texts {
-            dep,
-            alias: "",
-            builtin: "",
-            builtin_modinfo: b"",
-            softdep: "",
-        };
+        let texts = texts_of(dep, "", "", b"", "");
         let e = plan(&texts, &[Request::Module("a")]).unwrap_err();
         assert_eq!(e.file, "modules.dep");
         assert!(e.message.contains("cycle"), "{e}");
@@ -199,13 +194,7 @@ fn plan_cycle() {
 #[test]
 fn plan_refusals() {
     let refused = |dep: &str, alias: &str, builtin: &str, softdep: &str| {
-        let texts = Texts {
-            dep,
-            alias,
-            builtin,
-            builtin_modinfo: b"",
-            softdep,
-        };
+        let texts = texts_of(dep, alias, builtin, b"", softdep);
         plan(&texts, &[Request::Module("a"), Request::Modalias("q")])
             .unwrap_err()
             .file
@@ -258,26 +247,14 @@ fn plan_hostile() {
         let _ = writeln!(dep, "m{i}.ko: m{}.ko", i + 1);
     }
     let _ = writeln!(dep, "m{n}.ko:");
-    let texts = Texts {
-        dep: &dep,
-        alias: "",
-        builtin: "",
-        builtin_modinfo: b"",
-        softdep: "",
-    };
+    let texts = texts_of(&dep, "", "", b"", "");
     let p = plan(&texts, &[Request::Module("m0")]).unwrap();
     assert_eq!(p.modules.len(), n + 1);
     assert_eq!(p.modules[0].name, format!("m{n}"));
 
     // Many stars stay cheap: only the last one is backtracked to.
     let stars = format!("alias {}b a\n", "*a".repeat(2000));
-    let texts = Texts {
-        dep: "a.ko:\n",
-        alias: &stars,
-        builtin: "",
-        builtin_modinfo: b"",
-        softdep: "",
-    };
+    let texts = texts_of("a.ko:\n", &stars, "", b"", "");
     let query = "a".repeat(4000);
     let p = plan(&texts, &[Request::Modalias(&query)]).unwrap();
     assert_eq!(p.unknown.len(), 1);
@@ -285,13 +262,7 @@ fn plan_hostile() {
     // A long literal after a star costs the product of the lengths, which the total work cap ends.
     let pattern = format!("*{}b", "a".repeat(2000));
     let alias = format!("alias {pattern} a\n").repeat(100);
-    let texts = Texts {
-        dep: "a.ko:\n",
-        alias: &alias,
-        builtin: "",
-        builtin_modinfo: b"",
-        softdep: "",
-    };
+    let texts = texts_of("a.ko:\n", &alias, "", b"", "");
     let e = plan(&texts, &[Request::Modalias(&query)]).unwrap_err();
     assert!(e.message.contains("too much pattern matching"), "{e}");
 
@@ -308,13 +279,7 @@ fn plan_hostile() {
         for end in 0..full.len() {
             let mut t = [DEP, ALIAS, BUILTIN, soft];
             t[which] = &full[..end];
-            let texts = Texts {
-                dep: t[0],
-                alias: t[1],
-                builtin: t[2],
-                builtin_modinfo: b"",
-                softdep: t[3],
-            };
+            let texts = texts_of(t[0], t[1], t[2], b"", t[3]);
             let _ = plan(&texts, &requests);
         }
     }
@@ -348,16 +313,7 @@ fn modinfo(strings: &[&str]) -> Vec<u8> {
 }
 
 fn with_modinfo(file: &[u8], softdep: &str, requests: &[Request<'_>]) -> Result<Plan, PlanError> {
-    plan(
-        &Texts {
-            dep: DEP,
-            alias: ALIAS,
-            builtin: BUILTIN,
-            builtin_modinfo: file,
-            softdep,
-        },
-        requests,
-    )
+    plan(&texts_of(DEP, ALIAS, BUILTIN, file, softdep), requests)
 }
 
 fn firmware(p: &Plan) -> Vec<(&str, &str)> {
@@ -463,13 +419,7 @@ fn plan_caps() {
     let alias = "alias zz:* a\n".repeat(40_000);
     let queries: Vec<String> = (0..MAX_REQUESTS).map(|i| format!("q{i}")).collect();
     let requests: Vec<_> = queries.iter().map(|q| Request::Modalias(q)).collect();
-    let texts = Texts {
-        dep: "a.ko:\n",
-        alias: &alias,
-        builtin: "",
-        builtin_modinfo: b"",
-        softdep: "",
-    };
+    let texts = texts_of("a.ko:\n", &alias, "", b"", "");
     let e = plan(&texts, &requests).unwrap_err();
     assert!(e.message.contains("too much pattern matching"), "{e}");
 
@@ -481,13 +431,7 @@ fn plan_caps() {
     );
 
     let builtin = "a\n".repeat(MAX_BUILTINS + 1);
-    let texts = Texts {
-        dep: "a.ko:\n",
-        alias: "",
-        builtin: &builtin,
-        builtin_modinfo: b"",
-        softdep: "",
-    };
+    let texts = texts_of("a.ko:\n", "", &builtin, b"", "");
     let e = plan(&texts, &[]).unwrap_err();
     assert_eq!(
         (e.file, e.message.as_str()),
@@ -496,13 +440,7 @@ fn plan_caps() {
 
     // A message that quotes the input stays short, and whole characters.
     let dep = format!("/{}:\n", "\u{e9}".repeat(100_000));
-    let texts = Texts {
-        dep: &dep,
-        alias: "",
-        builtin: "",
-        builtin_modinfo: b"",
-        softdep: "",
-    };
+    let texts = texts_of(&dep, "", "", b"", "");
     let e = plan(&texts, &[]).unwrap_err();
     assert!(
         e.message.len() < 600 && e.message.ends_with("..."),

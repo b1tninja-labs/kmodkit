@@ -11,6 +11,7 @@ pub const ID_PKCS7: u8 = 2;
 
 /// `struct module_signature`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SigInfo {
     /// Public-key algorithm, 0 for PKCS#7.
     pub algo: u8,
@@ -60,6 +61,7 @@ impl SigInfo {
 
 /// A located trailer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Signature<'a> {
     /// The information block.
     pub info: SigInfo,
