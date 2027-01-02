@@ -292,6 +292,10 @@ page, and `depmod.c`'s writer of this file was not read. What is used:
 
 What `plan` does with it, each **unconfirmed** as `modprobe`'s behaviour:
 
+- Only the **first** `softdep` line that names a module counts: `kmod_module_get_softdeps` in kmod v34.4
+  `libkmod/libkmod-module.c` stops at the first match ("as modprobe from module-init-tools does"), and on a real 6.6 tree
+  `modprobe --show-depends` agrees (2027-01-01). kmod matches the line's name as a glob; `plan` compares names, which is
+  the same for the module names `depmod` writes. This point is confirmed; the ones below are not.
 - Only `pre:` and `post:` names are soft dependencies; bare words are kept by `parse_softdep` and ignored by `plan`.
 - A name is a module of `modules.dep` (`-` and `_` alike), else a built-in, else every module whose `modules.alias`
   pattern matches it, else reported as missing.

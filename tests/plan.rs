@@ -125,6 +125,20 @@ fn plan_modalias() {
     assert_eq!(want(&long).1, vec![long.clone()]);
 }
 
+/// `modprobe` reads only a module's first `softdep` line, even when that line holds bare words only.
+#[test]
+fn plan_softdep_first_line_only() {
+    let soft = "softdep top pre: pre\nsoftdep top pre: after\n";
+    let p = run(soft, &[Request::Module("top")]).unwrap();
+    assert!(names(&p).contains(&"pre") && !names(&p).contains(&"after"));
+    let p = run(
+        "softdep top crc32c\nsoftdep top pre: after\n",
+        &[Request::Module("top")],
+    )
+    .unwrap();
+    assert_eq!(names(&p), ["low_one", "mid", "top"]);
+}
+
 #[test]
 fn plan_softdeps() {
     let soft = "# c\nsoftdep top pre: crc32c pre gone built-in post: after\n";

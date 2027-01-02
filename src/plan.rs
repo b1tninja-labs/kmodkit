@@ -562,7 +562,8 @@ impl Chooser<'_> {
     }
 }
 
-/// `modules.softdep` by module name: each name wanted, and whether it loads after.
+/// `modules.softdep` by module name: each name wanted, and whether it loads after. Only a module's first line counts
+/// (`docs/facts-modules.md` §13).
 fn soft_by_module(text: &str) -> Result<BTreeMap<String, Vec<(String, bool)>>, PlanError> {
     // Each word becomes an allocation several times its size.
     if text.split_ascii_whitespace().nth(MAX_SOFT_WORDS).is_some() {
@@ -570,9 +571,11 @@ fn soft_by_module(text: &str) -> Result<BTreeMap<String, Vec<(String, bool)>>, P
     }
     let mut soft: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
     for line in parse_softdep(text).map_err(|e| refuse(SOFTDEP, e.to_string()))? {
-        let list = soft.entry(canonical(line.module)).or_default();
-        list.extend(line.pre.iter().map(|n| ((*n).to_string(), false)));
-        list.extend(line.post.iter().map(|n| ((*n).to_string(), true)));
+        soft.entry(canonical(line.module)).or_insert_with(|| {
+            let pre = line.pre.iter().map(|n| ((*n).to_string(), false));
+            let post = line.post.iter().map(|n| ((*n).to_string(), true));
+            pre.chain(post).collect()
+        });
     }
     Ok(soft)
 }

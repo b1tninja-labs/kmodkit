@@ -15,7 +15,7 @@
   `parse_builtin`, `module_name`).
 - `Module::this_module_name` and `Module::imports` (the extended version table when present).
 - `plan::plan` (load order from `modules.dep`, `modules.alias`, `modules.builtin`, `modules.builtin.modinfo` and
-  `modules.softdep`) and `index::parse_softdep`.
+  `modules.softdep`, of which only a module's first line counts, as in `modprobe`) and `index::parse_softdep`.
 - The `kmodkit` command: `info --json`, `plan --json`, `--version`, `--help`; `info` lists exports.
 
 ### Fixed
