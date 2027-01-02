@@ -184,7 +184,7 @@ fn cli_plan_json() {
     assert_eq!(
         out,
         concat!(
-            r#"{"format":1,"modules":[{"name":"d\"e","path":"kernel/d\"e.ko"},{"name":"c","path":"kernel/c.ko.gz"},{"name":"a_b","path":"kernel/a-b.ko.gz"}],"builtin":["bi"],"unknown":["n\"o"],"softdep_missing":["nowhere"]}"#,
+            r#"{"format":1,"modules":[{"name":"d\"e","path":"kernel/d\"e.ko"},{"name":"c","path":"kernel/c.ko.gz"},{"name":"a_b","path":"kernel/a-b.ko.gz"}],"builtin":["bi"],"unknown":["n\"o"],"softdep_missing":["nowhere"],"builtin_firmware":[]}"#,
             "\n"
         )
     );
@@ -197,7 +197,7 @@ fn cli_plan_json_only_dep_is_needed() {
     assert_eq!(code, Some(0));
     assert_eq!(
         out,
-        "{\"format\":1,\"modules\":[{\"name\":\"a\",\"path\":\"a.ko\"}],\"builtin\":[],\"unknown\":[],\"softdep_missing\":[]}\n"
+        "{\"format\":1,\"modules\":[{\"name\":\"a\",\"path\":\"a.ko\"}],\"builtin\":[],\"unknown\":[],\"softdep_missing\":[],\"builtin_firmware\":[]}\n"
     );
 }
 
@@ -253,4 +253,71 @@ fn cli_plan_json_refusals() {
     let (code, out, _) = run(&dir, &["plan", "--json", "--dir", "."]);
     assert_eq!(code, Some(1));
     assert!(out.contains("larger than 33554432 bytes"), "{out}");
+}
+
+#[test]
+fn cli_plan_json_builtin_modinfo() {
+    let dir = folder(
+        "builtin",
+        &[
+            ("modules.dep", "a.ko:\n"),
+            ("modules.builtin", "kernel/drivers/x-hci.ko\n"),
+        ],
+    );
+    std::fs::write(
+        dir.join("modules.builtin.modinfo"),
+        b"x_hci.author=\xff\0x_hci.alias=pci:v*\0x_hci.firmware=a\"b.bin\0ccp.alias=pci:v1*\0ccp.firmware=amd/s.bin\0",
+    )
+    .unwrap();
+    let args = ["plan", "--json", "--dir", ".", "--modalias", "pci:v1"];
+    let (code, out, err) = run(&dir, &args);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    assert_eq!(
+        out,
+        concat!(
+            r#"{"format":1,"modules":[],"builtin":["x_hci","ccp"],"unknown":[],"softdep_missing":[],"builtin_firmware":[{"module":"x_hci","firmware":"a\"b.bin"},{"module":"ccp","firmware":"amd/s.bin"}]}"#,
+            "\n"
+        )
+    );
+    std::fs::remove_file(dir.join("modules.builtin.modinfo")).unwrap();
+    std::fs::create_dir(dir.join("modules.builtin.modinfo")).unwrap();
+    let (code, out, _) = run(&dir, &args);
+    assert_eq!(code, Some(1));
+    assert!(
+        out.contains(r#"modules.builtin.modinfo","error":"not a regular file""#),
+        "{out}"
+    );
+}
+
+#[test]
+fn cli_plan_json_line_is_bounded() {
+    let dir = folder("long_plan", &[("modules.dep", "a.ko:\n")]);
+    // A 12 MiB name of control bytes becomes 72 MiB of escapes.
+    let mut file = vec![1u8; 12 << 20];
+    file.extend_from_slice(b".alias=q\0");
+    std::fs::write(dir.join("modules.builtin.modinfo"), file).unwrap();
+    let (code, out, _) = run(&dir, &["plan", "--json", "--dir", ".", "--modalias", "q"]);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        out,
+        "{\"format\":1,\"path\":\".\",\"error\":\"output longer than 67108864 bytes\"}\n"
+    );
+}
+
+#[test]
+fn cli_info_json_scalars_are_bounded() {
+    let dir = fresh("long_scalar");
+    // `name` and `vermagic` are bounded like the arrays.
+    for tag in ["name", "vermagic"] {
+        let mut info = format!("{tag}=").into_bytes();
+        info.extend(std::iter::repeat_n(1u8, 2 << 20));
+        info.push(0);
+        std::fs::write(dir.join("big.ko"), ko(ALL[0], &info)).unwrap();
+        let (code, out, _) = run(&dir, &["info", "--json", "big.ko"]);
+        assert_eq!(code, Some(1), "{tag}");
+        assert_eq!(
+            out,
+            "{\"format\":1,\"path\":\"big.ko\",\"error\":\"output longer than 8388608 bytes\"}\n"
+        );
+    }
 }

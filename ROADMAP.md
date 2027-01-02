@@ -108,7 +108,9 @@ None were downloaded; the tests build their modules in code. Each is a file the 
 | [ok] | `plan.alias`: [parse] A device's alias string against the `modules.alias` patterns, normalised on both sides; every match counts; a match that names neither a module nor a built-in is refused | docs/facts-modules.md §12, §13 | `plan::plan_modalias` |
 | [ok] | `plan.hostile`: [parse] Paths that leave the folder, duplicate names, dependencies without a line, caps on modules, requests, soft dependencies and matching work; no recursion; no unbounded backtracking | AGENTS.md invariants | `plan::plan_refusals`, `plan::plan_hostile` |
 | [ok] | `cli.info-json`: [parse] `kmodkit info --json FILE...`: one line a file, escaped and bounded, a refusal per file with exit 1, usage 2 | `initrdkit` `docs/creation.md`, "The command contract" | `cli_json::cli_info_json`, `cli_json::cli_info_json_name_from_struct_module`, `cli_json::cli_info_json_refusals`, `cli_json::cli_info_json_line_is_bounded`, `cli_json::cli_json_usage` |
-| [ok] | `cli.plan-json`: [parse] `kmodkit plan --json --dir DIR`: reads only the four index files, regular files of at most 32 MiB, `modules.dep` required | `initrdkit` `docs/creation.md`, "The command contract" | `cli_json::cli_plan_json`, `cli_json::cli_plan_json_only_dep_is_needed`, `cli_json::cli_plan_json_refusals` |
+| [ok] | `cli.plan-json`: [parse] `kmodkit plan --json --dir DIR`: reads only the five index files, regular files of at most 32 MiB, `modules.dep` required | `initrdkit` `docs/creation.md`, "The command contract" | `cli_json::cli_plan_json`, `cli_json::cli_plan_json_only_dep_is_needed`, `cli_json::cli_plan_json_refusals`, `cli_json::cli_plan_json_line_is_bounded` |
+| [ok] | `plan.builtin-modinfo`: [parse] `alias=` of `modules.builtin.modinfo` put a device string in `builtin`, every module with strings there is built in, `builtin_firmware` lists the firmware of the reported ones only; junk, non-UTF-8 and over-cap files refused | docs/facts-modules.md §11, §13; `initrdkit` `docs/creation.md` | `plan::plan_builtin_modinfo`, `plan::plan_builtin_modinfo_hostile`, `cli_json::cli_plan_json_builtin_modinfo`; ignored `real_builtin::real_builtin_plan` |
+| [ok] | `plan.bounds`: [parse] The matching budget covers every pattern tried; caps on `modules.builtin` lines and `modules.softdep` words; short error messages; `info --json` scalars inside the line bound | AGENTS.md invariants | `plan::plan_caps`, `cli_json::cli_info_json_scalars_are_bounded` |
 
 ## Mutation record
 
@@ -165,6 +167,13 @@ Two facts it owns that this crate's source reading found are out of step with it
 `KSYMTAB_*` emission moved to modpost at v6.5; (2) from **v7.1** there is no `___ksymtab_gpl` / `___kcrctab_gpl` input section and a
 `___kflagstab+NAME` byte per symbol carries `KSYM_FLAG_GPL_ONLY` (`1 << 0`), so a v7.1 `vmlinux` has `__kflagstab` and no `_gpl`
 tables. Details and evidence: `docs/sources.md`, "Version boundaries found".
+
+The built-in rows were checked on 2027-01-01 with 15 mutations of `src/plan.rs` and `src/json.rs`, each caught by a
+failing test. The check that refuses an over-long value before copying it only limits memory and no test can tell.
+
+`real_builtin_plan` was run on 2027-01-01 against the two built-in files of one Fedora 6.19.10 x86-64 kernel, read in
+place: a string made from each of 2367 `alias=` patterns (1448 `pci:`) was reported under its module, and the 5
+`firmware=` names came back. That folder has no `modules.dep`, and nothing was compared with `modprobe`.
 
 ## Real module folders for `plan` and `info --json` (2027-01-01)
 

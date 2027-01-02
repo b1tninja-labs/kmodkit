@@ -170,10 +170,14 @@ UTF-8, one object to a line, each with `"format":1`. Exit 0 when every input was
 UTF-8 in one of these, or a line over 8 MiB, refuses the file.
 
 `plan` writes one line: `modules` (objects with `name` and `path`, in load order), `builtin`, `unknown` (requests that
-matched nothing, as given) and `softdep_missing`. It reads `modules.dep` (required), `modules.alias`, `modules.builtin`
-and `modules.softdep` in the folder, each a regular file of at most 32 MiB, and no module file. Paths in `modules.dep`
+matched nothing, as given), `softdep_missing` and `builtin_firmware` (objects with `module` and `firmware`: what the
+modules of `builtin` name as firmware, each pair once). It reads `modules.dep` (required), `modules.alias`,
+`modules.builtin`, `modules.builtin.modinfo` and `modules.softdep` in the folder, each a regular file of at most 32 MiB,
+and no module file. A `firmware` string is the file's, unchecked: check it before making a path of it. A line over 64 MiB
+is refused. Paths in `modules.dep`
 must be relative and stay inside the folder; whether a link on disk leads out is for whoever opens the module. A
-`--modalias` is matched against `modules.alias` only, so a device served by a built-in driver alone is `unknown`. Soft
+`--modalias` is matched against `modules.alias` and the `alias=` strings of `modules.builtin.modinfo`; some kernels leave
+the device aliases of built-in drivers out of that file, and then such a device is still `unknown`. Soft
 dependencies are read as `docs/facts-modules.md` §13 says, which is observation and not a specification.
 
 `explain` exits 1 on a CRC mismatch, 2 on a usage, read or parse error, and 0 otherwise (also when symbols are not exported or the

@@ -2,6 +2,12 @@
 
 ## 0.1.0 (not yet tagged)
 
+- `plan` reads `modules.builtin.modinfo` (2027-01-01): a device string or name that a built-in serves is in `builtin`
+  instead of `unknown`, and the new `builtin_firmware` array lists the firmware of those built-ins. In the library,
+  `plan::Texts` has a new field `builtin_modinfo` and `plan::Plan` a new field `builtin_firmware`. Fixed in the same
+  pass: the matching budget of `plan` was not checked for patterns whose literal head did not fit; `modules.softdep`
+  and `modules.builtin` had no cap of their own; a plan error could quote a string of any length; `info --json` wrote
+  `name` and `vermagic` past its line bound and copied an over-long array value before refusing it.
 - JSON commands (2027-01-01): `kmodkit info --json FILE...` and `kmodkit plan --json --dir DIR`, for `initrdkit`;
   `plan::plan` (load order from `modules.dep`, `modules.alias`, `modules.builtin`, `modules.softdep`) and
   `index::parse_softdep`. A command line argument that is not Unicode is now a usage error, not a panic.

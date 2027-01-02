@@ -1,6 +1,10 @@
-//! Which modules to load, and in what order, from the text files of one module folder: `modules.dep`, `modules.alias`,
-//! `modules.builtin` and `modules.softdep` (`docs/facts-modules.md` §9, §13). The caller reads the files; nothing here
-//! opens one, and no module file is looked at.
+//! Which modules to load, and in what order, from the files of one module folder: `modules.dep`, `modules.alias`,
+//! `modules.builtin`, `modules.builtin.modinfo` and `modules.softdep` (`docs/facts-modules.md` §9, §11, §13). The caller
+//! reads the files; nothing here opens one, and no module file is looked at.
+//!
+//! `modules.builtin.modinfo` is what tells which device strings a built-in driver serves (its `alias=` strings) and
+//! which firmware it names (`firmware=`). A module that has strings there is built in, whether or not
+//! `modules.builtin` lists it.
 //!
 //! The order puts every module after everything its `modules.dep` line lists. A cycle among those lines is an error. A
 //! soft dependency is honoured where it does not contradict them: `pre:` names load before the module, `post:` names
@@ -13,6 +17,7 @@
 //!     dep: "kernel/a.ko: kernel/b.ko\nkernel/b.ko:\n",
 //!     alias: "alias usb:v1D6B* a\n",
 //!     builtin: "",
+//!     builtin_modinfo: b"",
 //!     softdep: "",
 //! };
 //! let found = plan(&texts, &[Request::Modalias("usb:v1D6Bp0002")])?;
@@ -24,7 +29,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
-use crate::builtin::{module_name, parse_builtin};
+use crate::builtin::{BuiltinModinfo, module_name, parse_builtin};
 use crate::index::{parse_alias, parse_dep, parse_softdep};
 use crate::index_bin::{MAX_KEY, fnmatch, normalize_alias};
 
@@ -32,17 +37,21 @@ use crate::index_bin::{MAX_KEY, fnmatch, normalize_alias};
 pub const MAX_MODULES: usize = 1 << 17;
 /// The most dependency entries over all `modules.dep` lines.
 pub const MAX_DEPS: usize = 1 << 21;
-/// The most lines of `modules.alias`.
+/// The most lines of `modules.alias`, and separately the most `alias=` strings of `modules.builtin.modinfo`.
 pub const MAX_ALIASES: usize = 1 << 19;
+/// The most lines of `modules.builtin`.
+pub const MAX_BUILTINS: usize = 1 << 17;
+/// The most words of `modules.softdep`.
+pub const MAX_SOFT_WORDS: usize = 1 << 18;
 /// The most requests in one plan.
 pub const MAX_REQUESTS: usize = 1 << 13;
 /// The most soft dependency orderings checked in one plan.
 pub const MAX_SOFT: usize = 1 << 10;
-/// The most pattern matching steps in one plan.
+/// The most pattern matching steps in one plan: each pattern tried costs one, plus the steps of matching it.
 pub const MAX_MATCH_WORK: u64 = 1 << 28;
 
-/// The contents of the four files; one that does not exist is the empty string (`modules.dep` must exist, which is the
-/// caller's to check).
+/// The contents of the five files; one that does not exist is empty (`modules.dep` must exist, which is the caller's to
+/// check).
 #[derive(Debug, Clone, Copy)]
 pub struct Texts<'a> {
     /// `modules.dep`.
@@ -51,6 +60,8 @@ pub struct Texts<'a> {
     pub alias: &'a str,
     /// `modules.builtin`.
     pub builtin: &'a str,
+    /// `modules.builtin.modinfo`, which is not a text file.
+    pub builtin_modinfo: &'a [u8],
     /// `modules.softdep`.
     pub softdep: &'a str,
 }
@@ -84,6 +95,17 @@ pub struct Plan {
     pub unknown: Vec<String>,
     /// Soft dependency names that are neither a module, a built-in nor an alias here.
     pub softdep_missing: Vec<String>,
+    /// The firmware the modules of [`Plan::builtin`] name, in that order, each pair once.
+    pub builtin_firmware: Vec<Firmware>,
+}
+
+/// One firmware file a built-in module names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Firmware {
+    /// The built-in module, with `_` for `-`.
+    pub module: String,
+    /// The `firmware=` string as the file has it. It is not checked: treat it as hostile before making a path of it.
+    pub firmware: String,
 }
 
 /// Why a folder was refused.
@@ -103,16 +125,25 @@ impl fmt::Display for PlanError {
 
 impl std::error::Error for PlanError {}
 
+/// The most bytes of a [`PlanError`] message; it can quote a string of the input.
+const MAX_MESSAGE: usize = 512;
+
 fn refuse(file: &'static str, message: impl Into<String>) -> PlanError {
-    PlanError {
-        file,
-        message: message.into(),
+    let mut message = message.into();
+    if message.len() > MAX_MESSAGE {
+        let end = (0..=MAX_MESSAGE)
+            .rev()
+            .find(|&i| message.is_char_boundary(i));
+        message.truncate(end.unwrap_or(0));
+        message.push_str("...");
     }
+    PlanError { file, message }
 }
 
 const DEP: &str = "modules.dep";
 const ALIAS: &str = "modules.alias";
 const BUILTIN: &str = "modules.builtin";
+const MODINFO: &str = "modules.builtin.modinfo";
 const SOFTDEP: &str = "modules.softdep";
 
 /// A path that cannot leave the folder, on a Unix or a Windows host.
@@ -193,30 +224,44 @@ impl<'a> Graph<'a> {
     }
 }
 
-/// The patterns of `modules.alias`, normalised as `modprobe` asks for them.
+/// Alias patterns, normalised as `modprobe` asks for them.
 struct Aliases {
+    /// The file they came from, for errors.
+    file: &'static str,
     /// Pattern, the length of its literal head, module name.
     list: Vec<(String, usize, String)>,
-    spent: u64,
 }
 
 impl Aliases {
-    fn new(text: &str) -> Result<Self, PlanError> {
+    fn new(file: &'static str) -> Self {
+        Self {
+            file,
+            list: Vec::new(),
+        }
+    }
+
+    fn add(&mut self, pattern: &str, module: &str) -> Result<(), PlanError> {
+        let pattern = normalize_alias(pattern)
+            .map_err(|e| refuse(self.file, format!("{e}: {}", module.escape_debug())))?;
+        let head = pattern.find(['*', '?', '[', '\\']).unwrap_or(pattern.len());
+        self.list.push((pattern, head, canonical(module)));
+        Ok(())
+    }
+
+    /// Those of `modules.alias`.
+    fn text(text: &str) -> Result<Self, PlanError> {
         if text.lines().count() > MAX_ALIASES {
             return Err(refuse(ALIAS, "too many lines"));
         }
-        let mut list = Vec::new();
+        let mut out = Self::new(ALIAS);
         for line in parse_alias(text).map_err(|e| refuse(ALIAS, e.to_string()))? {
-            let pattern = normalize_alias(line.pattern)
-                .map_err(|e| refuse(ALIAS, format!("{e}: {}", line.module.escape_debug())))?;
-            let head = pattern.find(['*', '?', '[', '\\']).unwrap_or(pattern.len());
-            list.push((pattern, head, canonical(line.module)));
+            out.add(line.pattern, line.module)?;
         }
-        Ok(Self { list, spent: 0 })
+        Ok(out)
     }
 
-    /// The modules whose patterns match `query`, in file order, each once.
-    fn matching(&mut self, query: &str) -> Result<Vec<String>, PlanError> {
+    /// The modules whose patterns match `query`, in file order, each once. `spent` is the plan's matching work.
+    fn matching(&self, query: &str, spent: &mut u64) -> Result<Vec<String>, PlanError> {
         // A string `modprobe` could not ask for matches nothing.
         if query.len() >= MAX_KEY {
             return Ok(Vec::new());
@@ -228,21 +273,69 @@ impl Aliases {
         let mut found = Vec::new();
         let mut seen = BTreeSet::new();
         for (pattern, head, module) in &self.list {
-            self.spent += 1;
+            // Counted and checked for every pattern, whether or not its literal head fits.
+            *spent += 1;
             let (literal, rest) = pattern.as_bytes().split_at(*head);
-            let Some(tail) = query.strip_prefix(literal) else {
-                continue;
+            let hit = match query.strip_prefix(literal) {
+                Some(tail) => {
+                    fnmatch(rest, tail, spent).map_err(|e| refuse(self.file, e.to_string()))?
+                }
+                None => false,
             };
-            let hit =
-                fnmatch(rest, tail, &mut self.spent).map_err(|e| refuse(ALIAS, e.to_string()))?;
-            if self.spent > MAX_MATCH_WORK {
-                return Err(refuse(ALIAS, "too much pattern matching"));
+            if *spent > MAX_MATCH_WORK {
+                return Err(refuse(self.file, "too much pattern matching"));
             }
             if hit && seen.insert(module.as_str()) {
                 found.push(module.clone());
             }
         }
         Ok(found)
+    }
+}
+
+/// What `modules.builtin.modinfo` says about built-in modules.
+struct Modinfo {
+    /// Every module that has a string there.
+    names: BTreeSet<String>,
+    aliases: Aliases,
+    /// The `firmware=` strings by module, in file order.
+    firmware: BTreeMap<String, Vec<String>>,
+}
+
+impl Modinfo {
+    fn new(file: &[u8]) -> Result<Self, PlanError> {
+        let parsed = BuiltinModinfo::parse(file).map_err(|e| refuse(MODINFO, e.to_string()))?;
+        // As kmod does; a file of something else would otherwise pass as one that says nothing.
+        if parsed.without_module > 0 {
+            return Err(refuse(MODINFO, "a string without a module name"));
+        }
+        let text = |bytes| {
+            std::str::from_utf8(bytes).map_err(|_| refuse(MODINFO, "a string that is not UTF-8"))
+        };
+        let mut out = Self {
+            names: BTreeSet::new(),
+            aliases: Aliases::new(MODINFO),
+            firmware: BTreeMap::new(),
+        };
+        for e in parsed.entries() {
+            let module = canonical(text(e.module)?);
+            match e.entry.key {
+                b"alias" => {
+                    if out.aliases.list.len() >= MAX_ALIASES {
+                        return Err(refuse(MODINFO, "too many aliases"));
+                    }
+                    out.aliases.add(text(e.entry.value)?, &module)?;
+                }
+                b"firmware" => out
+                    .firmware
+                    .entry(module.clone())
+                    .or_default()
+                    .push(text(e.entry.value)?.to_string()),
+                _ => {}
+            }
+            out.names.insert(module);
+        }
+        Ok(out)
     }
 }
 
@@ -323,6 +416,8 @@ type Closed = (Vec<(usize, usize)>, Vec<String>);
 struct Chooser<'a> {
     graph: Graph<'a>,
     aliases: Aliases,
+    builtin_aliases: Aliases,
+    spent: u64,
     built: BTreeSet<String>,
     /// The chosen modules in the order they were found.
     chosen: Vec<usize>,
@@ -339,7 +434,7 @@ impl Chooser<'_> {
 
     /// Chooses what the patterns matching `query` name; each must be a module or a built-in. False when none matched.
     fn by_alias(&mut self, query: &str, into: &mut Vec<usize>) -> Result<bool, PlanError> {
-        let names = self.aliases.matching(query)?;
+        let names = self.aliases.matching(query, &mut self.spent)?;
         for name in &names {
             if let Some(&at) = self.graph.by_name.get(name) {
                 into.push(at);
@@ -352,7 +447,12 @@ impl Chooser<'_> {
                 ));
             }
         }
-        Ok(!names.is_empty())
+        // A built-in driver is never loaded, whatever `modules.dep` says of its name.
+        let built_in = self.builtin_aliases.matching(query, &mut self.spent)?;
+        for name in &built_in {
+            self.builtin.push(name);
+        }
+        Ok(!names.is_empty() || !built_in.is_empty())
     }
 
     /// Chooses what was asked for and returns the requests that matched nothing.
@@ -464,6 +564,10 @@ impl Chooser<'_> {
 
 /// `modules.softdep` by module name: each name wanted, and whether it loads after.
 fn soft_by_module(text: &str) -> Result<BTreeMap<String, Vec<(String, bool)>>, PlanError> {
+    // Each word becomes an allocation several times its size.
+    if text.split_ascii_whitespace().nth(MAX_SOFT_WORDS).is_some() {
+        return Err(refuse(SOFTDEP, "too many words"));
+    }
     let mut soft: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
     for line in parse_softdep(text).map_err(|e| refuse(SOFTDEP, e.to_string()))? {
         let list = soft.entry(canonical(line.module)).or_default();
@@ -484,27 +588,49 @@ pub fn plan(texts: &Texts<'_>, requests: &[Request<'_>]) -> Result<Plan, PlanErr
         return Err(refuse(DEP, "too many requests"));
     }
     let graph = Graph::new(texts.dep)?;
-    let aliases = Aliases::new(texts.alias)?;
-    let built = parse_builtin(texts.builtin)
+    let aliases = Aliases::text(texts.alias)?;
+    if texts.builtin.lines().count() > MAX_BUILTINS {
+        return Err(refuse(BUILTIN, "too many lines"));
+    }
+    let mut built: BTreeSet<String> = parse_builtin(texts.builtin)
         .map_err(|e| refuse(BUILTIN, e.to_string()))?
         .into_iter()
         .map(module_name)
         .collect();
+    let mut modinfo = Modinfo::new(texts.builtin_modinfo)?;
+    built.append(&mut modinfo.names);
     let soft = soft_by_module(texts.softdep)?;
     let mut chooser = Chooser {
         is_chosen: vec![false; graph.paths.len()],
         graph,
         aliases,
+        builtin_aliases: modinfo.aliases,
+        spent: 0,
         built,
         chosen: Vec::new(),
         builtin: Unique::default(),
     };
     let unknown = chooser.requested(requests)?;
     let (orderings, softdep_missing) = chooser.close(&soft)?;
+    let modules = chooser.ordered(&orderings)?;
+    let builtin = chooser.builtin.list;
+    let mut builtin_firmware = Vec::new();
+    for name in &builtin {
+        let mut seen = BTreeSet::new();
+        for firmware in modinfo.firmware.get(name).into_iter().flatten() {
+            if seen.insert(firmware) {
+                builtin_firmware.push(Firmware {
+                    module: name.clone(),
+                    firmware: firmware.clone(),
+                });
+            }
+        }
+    }
     Ok(Plan {
-        modules: chooser.ordered(&orderings)?,
-        builtin: chooser.builtin.list,
+        modules,
+        builtin,
         unknown,
         softdep_missing,
+        builtin_firmware,
     })
 }

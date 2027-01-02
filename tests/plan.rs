@@ -1,7 +1,9 @@
 //! `plan::plan` and `index::parse_softdep` on hand-written folder files.
 
 use kmodkit::index::parse_softdep;
-use kmodkit::plan::{MAX_REQUESTS, MAX_SOFT, Plan, PlanError, Request, Texts, plan};
+use kmodkit::plan::{
+    MAX_BUILTINS, MAX_REQUESTS, MAX_SOFT, MAX_SOFT_WORDS, Plan, PlanError, Request, Texts, plan,
+};
 use std::fmt::Write as _;
 
 const DEP: &str = "\
@@ -32,6 +34,7 @@ fn run(softdep: &str, requests: &[Request<'_>]) -> Result<Plan, PlanError> {
             dep: DEP,
             alias: ALIAS,
             builtin: BUILTIN,
+            builtin_modinfo: b"",
             softdep,
         },
         requests,
@@ -54,6 +57,7 @@ fn plan_load_order() {
             dep,
             alias: "",
             builtin: "",
+            builtin_modinfo: b"",
             softdep: "",
         };
         let p = plan(&texts, &[Request::Module("a")]).unwrap();
@@ -169,6 +173,7 @@ fn plan_cycle() {
             dep,
             alias: "",
             builtin: "",
+            builtin_modinfo: b"",
             softdep: "",
         };
         let e = plan(&texts, &[Request::Module("a")]).unwrap_err();
@@ -184,6 +189,7 @@ fn plan_refusals() {
             dep,
             alias,
             builtin,
+            builtin_modinfo: b"",
             softdep,
         };
         plan(&texts, &[Request::Module("a"), Request::Modalias("q")])
@@ -242,6 +248,7 @@ fn plan_hostile() {
         dep: &dep,
         alias: "",
         builtin: "",
+        builtin_modinfo: b"",
         softdep: "",
     };
     let p = plan(&texts, &[Request::Module("m0")]).unwrap();
@@ -254,6 +261,7 @@ fn plan_hostile() {
         dep: "a.ko:\n",
         alias: &stars,
         builtin: "",
+        builtin_modinfo: b"",
         softdep: "",
     };
     let query = "a".repeat(4000);
@@ -267,6 +275,7 @@ fn plan_hostile() {
         dep: "a.ko:\n",
         alias: &alias,
         builtin: "",
+        builtin_modinfo: b"",
         softdep: "",
     };
     let e = plan(&texts, &[Request::Modalias(&query)]).unwrap_err();
@@ -289,6 +298,7 @@ fn plan_hostile() {
                 dep: t[0],
                 alias: t[1],
                 builtin: t[2],
+                builtin_modinfo: b"",
                 softdep: t[3],
             };
             let _ = plan(&texts, &requests);
@@ -313,4 +323,176 @@ fn softdep_text() {
     for bad in ["softdep\n", "alias a b\n", "\nsoftdeps a pre: b\n"] {
         assert!(parse_softdep(bad).is_err(), "{bad:?}");
     }
+}
+
+/// `module.tag=value` strings.
+fn modinfo(strings: &[&str]) -> Vec<u8> {
+    strings
+        .iter()
+        .flat_map(|s| [s.as_bytes(), b"\0"].concat())
+        .collect()
+}
+
+fn with_modinfo(file: &[u8], softdep: &str, requests: &[Request<'_>]) -> Result<Plan, PlanError> {
+    plan(
+        &Texts {
+            dep: DEP,
+            alias: ALIAS,
+            builtin: BUILTIN,
+            builtin_modinfo: file,
+            softdep,
+        },
+        requests,
+    )
+}
+
+fn firmware(p: &Plan) -> Vec<(&str, &str)> {
+    p.builtin_firmware
+        .iter()
+        .map(|f| (f.module.as_str(), f.firmware.as_str()))
+        .collect()
+}
+
+#[test]
+fn plan_builtin_modinfo() {
+    let file = modinfo(&[
+        "built-in.alias=pci:v0000AAAAd*",
+        "built-in.firmware=b/one.bin",
+        "built-in.author=not \u{e9} alias",
+        "other.firmware=never.bin",
+        "built-in.firmware=two.bin",
+        "built-in.firmware=b/one.bin",
+        "unlisted.alias=fs-thing",
+        "unlisted.alias=usb:v1D6B*",
+        "unlisted.firmware=u.bin",
+        "low-one.firmware=stale.bin",
+    ]);
+    let p = with_modinfo(&file, "", &[Request::Modalias("pci:v0000AAAAd00000001")]).unwrap();
+    assert_eq!(p.builtin, ["built_in"]);
+    assert_eq!(p.unknown.len(), 0);
+    assert_eq!(names(&p), [] as [&str; 0]);
+    // Only what the request matched, each pair once, in file order.
+    assert_eq!(
+        firmware(&p),
+        [("built_in", "b/one.bin"), ("built_in", "two.bin")]
+    );
+
+    // `-` and `_` alike; a module `modules.builtin` does not list is built in all the same.
+    let p = with_modinfo(&file, "", &[Request::Modalias("fs_thing")]).unwrap();
+    assert_eq!(
+        (&p.builtin[..], p.unknown.len()),
+        (&["unlisted".to_string()][..], 0)
+    );
+    assert_eq!(firmware(&p), [("unlisted", "u.bin")]);
+    let p = with_modinfo(&file, "", &[Request::Module("unlisted")]).unwrap();
+    assert_eq!(
+        (&p.builtin[..], p.unknown.len()),
+        (&["unlisted".to_string()][..], 0)
+    );
+    assert_eq!(firmware(&p), [("unlisted", "u.bin")]);
+
+    // A string that both a loadable module and a built-in driver serve gives both.
+    let p = with_modinfo(&file, "", &[Request::Modalias("usb:v1D6Bp0092d0606")]).unwrap();
+    assert_eq!(names(&p), ["after"]);
+    assert_eq!(p.builtin, ["unlisted"]);
+
+    // A module of `modules.dep` is loaded by name, whatever stale strings say, and its firmware is not listed here.
+    let p = with_modinfo(&file, "", &[Request::Module("low_one")]).unwrap();
+    assert_eq!(names(&p), ["low_one"]);
+    assert_eq!((p.builtin.len(), p.builtin_firmware.len()), (0, 0));
+
+    // A soft dependency that only a built-in serves is not missing, and its firmware is listed.
+    let p = with_modinfo(
+        &file,
+        "softdep after pre: fs-thing\n",
+        &[Request::Module("after")],
+    )
+    .unwrap();
+    assert_eq!(p.softdep_missing.len(), 0);
+    assert_eq!(firmware(&p), [("unlisted", "u.bin")]);
+
+    // Without the file, as before.
+    let p = with_modinfo(b"", "", &[Request::Modalias("fs_thing")]).unwrap();
+    assert_eq!((p.unknown.len(), p.builtin.len()), (1, 0));
+}
+
+#[test]
+fn plan_builtin_modinfo_hostile() {
+    let refused = |file: &[u8]| {
+        with_modinfo(file, "", &[Request::Modalias("q")])
+            .unwrap_err()
+            .file
+    };
+    for bad in [
+        &b"nodot\0"[..],
+        b"a.alias=x[\0",
+        b"a.alias=\xff\0",
+        b"a.firmware=\xff\0",
+        b"\xff.license=GPL\0",
+        b"a.alias=[[:a:]]\0",
+    ] {
+        assert_eq!(refused(bad), "modules.builtin.modinfo", "{bad:?}");
+    }
+    // Other values need not be text.
+    assert!(with_modinfo(b"a.author=\xff\0", "", &[]).is_ok());
+    let many = b"a.alias=b\0".repeat((1 << 19) + 1);
+    assert_eq!(refused(&many), "modules.builtin.modinfo");
+    let file = modinfo(&["a.alias=q", "a.firmware=f"]);
+    for end in 0..=file.len() {
+        let _ = with_modinfo(&file[..end], "", &[Request::Modalias("q")]);
+    }
+}
+
+#[test]
+fn plan_caps() {
+    // Patterns whose literal head does not fit cost work too.
+    let alias = "alias zz:* a\n".repeat(40_000);
+    let queries: Vec<String> = (0..MAX_REQUESTS).map(|i| format!("q{i}")).collect();
+    let requests: Vec<_> = queries.iter().map(|q| Request::Modalias(q)).collect();
+    let texts = Texts {
+        dep: "a.ko:\n",
+        alias: &alias,
+        builtin: "",
+        builtin_modinfo: b"",
+        softdep: "",
+    };
+    let e = plan(&texts, &requests).unwrap_err();
+    assert!(e.message.contains("too much pattern matching"), "{e}");
+
+    let soft = format!("softdep a {}\n", "w ".repeat(MAX_SOFT_WORDS));
+    let e = run(&soft, &[]).unwrap_err();
+    assert_eq!(
+        (e.file, e.message.as_str()),
+        ("modules.softdep", "too many words")
+    );
+
+    let builtin = "a\n".repeat(MAX_BUILTINS + 1);
+    let texts = Texts {
+        dep: "a.ko:\n",
+        alias: "",
+        builtin: &builtin,
+        builtin_modinfo: b"",
+        softdep: "",
+    };
+    let e = plan(&texts, &[]).unwrap_err();
+    assert_eq!(
+        (e.file, e.message.as_str()),
+        ("modules.builtin", "too many lines")
+    );
+
+    // A message that quotes the input stays short, and whole characters.
+    let dep = format!("/{}:\n", "\u{e9}".repeat(100_000));
+    let texts = Texts {
+        dep: &dep,
+        alias: "",
+        builtin: "",
+        builtin_modinfo: b"",
+        softdep: "",
+    };
+    let e = plan(&texts, &[]).unwrap_err();
+    assert!(
+        e.message.len() < 600 && e.message.ends_with("..."),
+        "{}",
+        e.message.len()
+    );
 }

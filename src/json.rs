@@ -13,6 +13,8 @@ use crate::{MAX_FILE, read_bounded};
 
 /// An `info` line longer than this is refused rather than written.
 const MAX_LINE: usize = 8 << 20;
+/// The same for the one line of `plan`.
+const MAX_PLAN_LINE: usize = 64 << 20;
 /// An index file larger than this is refused.
 const MAX_INDEX: u64 = 32 << 20;
 
@@ -35,21 +37,33 @@ fn string(out: &mut String, s: &str) {
     out.push('"');
 }
 
+/// [`string`] for a value of an input: refused once the line would pass `max` bytes, before it is copied out when
+/// it cannot fit.
+fn value(out: &mut String, s: &str, max: usize) -> Result<(), String> {
+    let too_long = || format!("output longer than {max} bytes");
+    if out.len().saturating_add(s.len()) > max {
+        return Err(too_long());
+    }
+    string(out, s);
+    if out.len() > max {
+        return Err(too_long());
+    }
+    Ok(())
+}
+
 /// Appends `,"key":[...]`, stopping with an error once the line is too long.
 fn array<'a>(
     out: &mut String,
     key: &str,
     values: impl IntoIterator<Item = &'a str>,
+    max: usize,
 ) -> Result<(), String> {
     let _ = write!(out, ",\"{key}\":[");
-    for (i, value) in values.into_iter().enumerate() {
+    for (i, item) in values.into_iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        string(out, value);
-        if out.len() > MAX_LINE {
-            return Err(format!("output longer than {MAX_LINE} bytes"));
-        }
+        value(out, item, max)?;
     }
     out.push(']');
     Ok(())
@@ -115,13 +129,13 @@ fn module_line(path: &str) -> Result<String, String> {
         },
         m.elf.machine
     );
-    for (key, value) in [
+    for (key, found) in [
         ("name", name.filter(|n| !n.is_empty())),
         ("vermagic", values("vermagic")?.first().copied()),
     ] {
         let _ = write!(out, ",\"{key}\":");
-        match value {
-            Some(v) => string(&mut out, v),
+        match found {
+            Some(v) => value(&mut out, v, MAX_LINE)?,
             None => out.push_str("null"),
         }
     }
@@ -130,9 +144,9 @@ fn module_line(path: &str) -> Result<String, String> {
         .iter()
         .flat_map(|v| v.split(','))
         .filter(|n| !n.is_empty());
-    array(&mut out, "depends", depends)?;
+    array(&mut out, "depends", depends, MAX_LINE)?;
     for key in ["softdep", "firmware", "alias"] {
-        array(&mut out, key, values(key)?)?;
+        array(&mut out, key, values(key)?, MAX_LINE)?;
     }
     out.push('}');
     Ok(out)
@@ -163,7 +177,7 @@ pub fn info(args: &[&str]) -> Option<ExitCode> {
 
 /// One index file: `None` when it does not exist. Only a regular file is read, so that a link cannot lead out of the
 /// folder and a pipe cannot block.
-fn index_file(path: &Path) -> Result<Option<String>, String> {
+fn index_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match std::fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.to_string()),
@@ -171,32 +185,43 @@ fn index_file(path: &Path) -> Result<Option<String>, String> {
         Ok(_) => {}
     }
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    String::from_utf8(read_bounded(file, MAX_INDEX)?)
-        .map(Some)
-        .map_err(|_| "not UTF-8".into())
+    read_bounded(file, MAX_INDEX).map(Some)
 }
 
 /// The plan's line, or the path at fault and what is wrong.
 fn plan_line(dir: &str, requests: &[Request<'_>]) -> Result<String, (String, String)> {
     let at = |name: &str| Path::new(dir).join(name).to_string_lossy().into_owned();
-    let text = |name: &str| index_file(Path::new(&at(name))).map_err(|e| (at(name), e));
+    let bytes = |name: &str| index_bytes(&Path::new(dir).join(name)).map_err(|e| (at(name), e));
+    let text = |name: &str| -> Result<Option<String>, (String, String)> {
+        bytes(name)?
+            .map(|b| String::from_utf8(b).map_err(|_| (at(name), "not UTF-8".to_string())))
+            .transpose()
+    };
     let dep = text("modules.dep")?.ok_or_else(|| (at("modules.dep"), "missing".to_string()))?;
     let alias = text("modules.alias")?.unwrap_or_default();
     let builtin = text("modules.builtin")?.unwrap_or_default();
+    let builtin_modinfo = bytes("modules.builtin.modinfo")?.unwrap_or_default();
     let softdep = text("modules.softdep")?.unwrap_or_default();
     let texts = Texts {
         dep: &dep,
         alias: &alias,
         builtin: &builtin,
+        builtin_modinfo: &builtin_modinfo,
         softdep: &softdep,
     };
     let found = plan::plan(&texts, requests).map_err(|e| (at(e.file), e.message))?;
+    render(&found).map_err(|e| (dir.to_string(), e))
+}
+
+/// The line of a plan.
+fn render(found: &plan::Plan) -> Result<String, String> {
+    let max = MAX_PLAN_LINE;
     let mut out = String::from("{\"format\":1,\"modules\":[");
     for (i, m) in found.modules.iter().enumerate() {
         out.push_str(if i > 0 { ",{\"name\":" } else { "{\"name\":" });
-        string(&mut out, &m.name);
+        value(&mut out, &m.name, max)?;
         out.push_str(",\"path\":");
-        string(&mut out, &m.path);
+        value(&mut out, &m.path, max)?;
         out.push('}');
     }
     out.push(']');
@@ -205,16 +230,21 @@ fn plan_line(dir: &str, requests: &[Request<'_>]) -> Result<String, (String, Str
         ("unknown", &found.unknown),
         ("softdep_missing", &found.softdep_missing),
     ] {
-        let _ = write!(out, ",\"{key}\":[");
-        for (i, value) in list.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            string(&mut out, value);
-        }
-        out.push(']');
+        array(&mut out, key, list.iter().map(String::as_str), max)?;
     }
-    out.push('}');
+    out.push_str(",\"builtin_firmware\":[");
+    for (i, f) in found.builtin_firmware.iter().enumerate() {
+        out.push_str(if i > 0 {
+            ",{\"module\":"
+        } else {
+            "{\"module\":"
+        });
+        value(&mut out, &f.module, max)?;
+        out.push_str(",\"firmware\":");
+        value(&mut out, &f.firmware, max)?;
+        out.push('}');
+    }
+    out.push_str("]}");
     Ok(out)
 }
 

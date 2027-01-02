@@ -207,6 +207,16 @@ share an object), adjacent repeats dropped, each written as `kernel/<value>.ko`,
 does not start with a letter, and names the module after the file: the part of the base name before its first `.`, with `-`
 turned into `_` (`path_to_modname`, `shared/util.c` v34.4).
 
+A module with strings in `modules.builtin.modinfo` has code in `vmlinux`, whether or not `modules.builtin` lists it (that
+list comes from `file=` strings only). Its `alias=` strings are the patterns `modules.builtin.alias.bin` is made of (§12),
+and its `firmware=` strings are the firmware it names (§2).
+
+**Device-table aliases of built-ins are not in every kernel's file.** Observed, not sourced: a Fedora 6.19.10 x86-64 file
+(read on 2027-01-01) has 2367 `alias=` strings, 1448 of them `pci:`; the 6.6.87.2 WSL2 file of `docs/real-index.md` has
+281 `alias=` strings among 2311 strings. Which version began writing `MODULE_DEVICE_TABLE` aliases for built-ins is
+**unconfirmed**: no `modpost.c` that does it was read. Where a file lacks them, a device string that only such a driver
+serves matches nothing.
+
 ## 12. The `.bin` indexes
 
 One format for `modules.dep.bin`, `modules.alias.bin`, `modules.symbols.bin`, `modules.builtin.bin` and
@@ -286,6 +296,12 @@ What `plan` does with it, each **unconfirmed** as `modprobe`'s behaviour:
 - A name is a module of `modules.dep` (`-` and `_` alike), else a built-in, else every module whose `modules.alias`
   pattern matches it, else reported as missing.
 - `pre:` loads before and `post:` after, unless that contradicts `modules.dep` or an earlier soft ordering.
+
+A built-in is a name of `modules.builtin` or a module with strings in `modules.builtin.modinfo` (§11). A device string is
+matched against `modules.alias` and against the `alias=` strings of the latter, and every match counts on both sides: a
+built-in match is reported and nothing is loaded for it. Whether `modprobe` would stop at a `modules.alias` match is
+**unconfirmed**. Firmware is listed for the built-ins reported; one that a built-in uses only through another built-in
+is not found, because no file read here records dependencies between built-ins.
 
 `modules.alias` patterns are matched as §12 reads `fnmatch`, with pattern and string normalised as there (that
 `modprobe` treats the text file as it treats `modules.alias.bin` is **unconfirmed**). `modules.weakdep` is not read.
