@@ -1,6 +1,6 @@
 [package]
 name = "kmodkit"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Read-only, sans-I/O reader for Linux loadable kernel modules (.ko): modinfo, modversions CRCs, exported symbols, signature trailer, depmod indexes"

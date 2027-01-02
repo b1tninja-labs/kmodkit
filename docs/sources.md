@@ -65,7 +65,7 @@ URL pattern for each: `https://raw.githubusercontent.com/torvalds/linux/<tag>/<p
 | `libkmod/libkmod-file-xz.c`, `libkmod/libkmod-file-zstd.c`, `libkmod/libkmod-file-zlib.c` | what kmod does after the magic: `lzma_stream_decoder(.., LZMA_CONCATENATED)`; `ZSTD_getFrameContentSize` of the first frame must be known and non-zero, then one `ZSTD_decompress` into a buffer of that size; `gzread` until it returns 0; read 2026-12-19 |
 | `libkmod/libkmod-signature.c`, `libkmod/libkmod-elf.c`, `libkmod/libkmod-module.c` | cross-check of the trailer and of the `__versions` / `.modinfo` readers (kmod's own `modinfo` view) |
 
-`D:\reference\man` holds only the Linux man-pages project (no `kmod` pages); the primarysource MCP has no kernel or kmod
+The local man-page corpus holds only the Linux man-pages project (no `kmod` pages); the primarysource MCP has no kernel or kmod
 corpus (`rfc_*`, `itu_*` and the others do not cover them). So the kernel tree and kmod tags above are the primary
 sources, and `docs/sources.md` is where they are pinned.
 
@@ -90,7 +90,7 @@ Same URL pattern and the same rule: read, never copied.
 
 ## ELF and psABI documents for the export rows
 
-Read through the `primarysource` `elf_*` tools (corpus `D:\reference\elf`, pinned 2026-12-05).
+Read through the `primarysource` `elf_*` tools (the local ELF corpus, pinned 2026-12-05).
 
 | Citation | Used for |
 |---|---|

@@ -5,7 +5,7 @@ tables, the exported symbols, the signature trailer, compressed-module identific
 binary index files, what a kernel build records about built-in modules, and the comparison
 that explains a loader's "disagrees about version of symbol". No dependencies, no `unsafe`, no I/O.
 
-Status: 0.1.0. Checked on synthetic files, on objects built with clang in the forms the kernel writes (arm64, 32-bit,
+Status: 0.2.0 (0.1.0 on crates.io has no export, binary index or built-in readers). Checked on synthetic files, on objects built with clang in the forms the kernel writes (arm64, 32-bit,
 big-endian), and on the 924 modules of one real 6.6 x86-64 kernel, unsigned as shipped, with compressed variants made with the
 kernel's own settings and 20 of them signed with its `sign-file`. Not yet checked: a real arm64 or 32-bit kernel module, a
 distribution-signed or distribution-compressed module, or a mismatch against a real `Module.symvers`.

@@ -2,7 +2,8 @@ name: release
 # Publishes to crates.io with Trusted Publishing (OIDC): no API token is stored in this repository.
 # It runs only when a version tag is pushed, and only after the same checks as `ci` pass.
 # See docs/publishing.md for the one-time setup on crates.io and GitHub. `publish = false` was removed on 2026-12-05;
-# publishing stays the owner's decision, and nothing here has run yet.
+# publishing stays the owner's decision. 0.1.0 was published by hand, so this
+# workflow has not run yet.
 on:
   push:
     tags: ['v*']
@@ -27,8 +28,18 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
       - run: cargo package --list
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.85"
+          components: clippy
+      - run: cargo +1.85 clippy --all-targets -- -D warnings
+      - run: cargo +1.85 test --all-targets
   publish:
-    needs: verify
+    needs: [verify, msrv]
     runs-on: ubuntu-latest
     environment: release
     permissions:

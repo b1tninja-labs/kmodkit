@@ -34,9 +34,9 @@ Each Obligation carries one tag:
 |---|---|---|
 | D1 | ELF reading: depend on `elfreader` by path, or a small reader in this crate | **Decided in this crate** (`src/elf.rs`, and from 2026-12-13 `src/symtab.rs` for `.symtab` and `SHT_RELA`), as `vmlinuxkit` did. `elfreader` is `publish = false` (a path dependency stops this crate being publishable). The revisit that M3 called for: the export rows need one symbol table and one relocation form, `ELFCLASS64` only. Revisit again when `elfreader` is published |
 | D2 | Decompressors | Caller-supplied trait only (`compress.seam`), the same decision as `vmlinuxkit` D2 |
-| D3 | Name | `kmodkit`, free on crates.io on 2026-12-05 (`projecthub shells names kmodkit --crates`), not within one keystroke of a live name that the check lists; `publish = false` stays |
+| D3 | Name | `kmodkit`, free on crates.io on 2026-12-05 (`projecthub shells names kmodkit --crates`), not within one keystroke of a live name that the check lists; 0.1.0 was published on 2026-12-05 |
 | D4 | Who owns the ksymtab/kcrctab facts | `vmlinuxkit` (`docs/facts-kallsyms.md` §2). This crate states only what differs in a relocatable object and records the v5.19 and v7.1 boundaries it found (`docs/sources.md`); the coordinator should relay them |
-| D5 | Whether the psABI documents for x86-64 and AArch64 relocations may be fetched into the corpus | **Closed** 2026-12-13: both are in `D:\reference\elf` (pinned 2026-12-05) and are cited in `docs/sources.md` |
+| D5 | Whether the psABI documents for x86-64 and AArch64 relocations may be fetched into the corpus | **Closed** 2026-12-13: both are in the owner's `primarysource` ELF corpus (pinned 2026-12-05) and are cited in `docs/sources.md` |
 
 ## How the CRC explanation is validated
 
@@ -238,5 +238,10 @@ inputs over 96 KiB, distribution arm64 or 32-bit modules.
 Seventh round (2026-12-28): `cargo-mutants` 27.1.0 over `src/`, 758 mutants. Before the new tests 631 were caught, 71 missed,
 8 timed out and 48 did not compile; after them 675, 26, 9 and 48 (counts assembled from per-file and survivor-only runs, not one
 full run of either state). The 26 left are equivalent, exact resource caps, or the command's size limit and broken-pipe guard.
-No defect found. A first-time-user pass over the packaged crate fixed README and API documentation; the README examples now run
-as doctests.
+No defect found. A first-time-user pass over the packaged crate fixed README and API documentation; the README examples are now
+compiled by the tests (`no_run`).
+
+Re-run on 2027-01-01 at `19e7290` (WSL, release profile): exports, values, modinfo, altered CRCs, the depmod indexes and
+compressed variants on the same 924 modules, no difference attributable to kmodkit; signature, arm64 and ELF32 inputs reused
+from December. The `plan` and `--json` output was not compared with kmod. 0.1.0 has been on crates.io since 2026-12-05; these
+rounds are in no published version until 0.2.0.

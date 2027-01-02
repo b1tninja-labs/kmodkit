@@ -40,4 +40,5 @@ neighbourhood it would be confused with. `publish = false` was removed on 2026-1
 ## Ladder
 
 M0 sources and facts. M1 the module file (done). M2 compressed modules, `Module.symvers`, the CRC explanation, depmod text files
-(done). M3 exports of a `.ko` (waits for relocation semantics). M4 real modules. M5 builtin modinfo, `.bin` indexes, a command.
+(done). M3 exports of a `.ko` (done). M4 real modules (x86-64 done; no arm64 or 32-bit kernel module yet). M5 builtin modinfo,
+`.bin` indexes, a command (done).
